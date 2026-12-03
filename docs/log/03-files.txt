@@ -1,0 +1,64 @@
+ M .gitignore
+ M README.md
+ M app/admin/login/page.jsx
+ M app/layout.tsx
+ D app/page.tsx
+ M eslint.config.mjs
+ M landing/README.md
+ M landing/config/pages.json
+ M landing/config/seo-plugin.ts
+ M landing/docs/DEPLOY-VERCEL.md
+ M landing/docs/KONTRAK-DATA.md
+ M landing/docs/ROUTING.md
+ M landing/src/components/Footer.tsx
+ M landing/src/components/Navbar.tsx
+ M landing/src/components/form/RegistrationForm.tsx
+ M landing/src/data/api.ts
+ M landing/src/data/index.ts
+ M landing/src/entry-server.tsx
+ M landing/src/i18n/pages-en.ts
+ M landing/src/i18n/pages-id.ts
+ M landing/src/i18n/types.ts
+ M landing/src/lib/routes.ts
+ M landing/src/sections/Berita.tsx
+ M landing/src/sections/Publikasi.tsx
+ M landing/vercel.json
+ M lib/activities.ts
+ M lib/activity_archives.ts
+ M lib/id_generator.ts
+ M lib/invoices.ts
+ M lib/members.ts
+ M lib/registrations.ts
+ D lib/supabase.js
+ M lib/webinar_registrations.ts
+ M next.config.ts
+ M package-lock.json
+ M package.json
+ M tsconfig.json
+?? .env.example
+?? app/not-found.tsx
+?? db/
+?? docs/
+?? landing/berita-detail.html
+?? landing/berita.html
+?? landing/docs/log/
+?? landing/publikasi.html
+?? landing/src/components/NewsCard.tsx
+?? landing/src/components/NewsList.tsx
+?? landing/src/components/PublicationList.tsx
+?? landing/src/entries/berita-detail.tsx
+?? landing/src/entries/berita.tsx
+?? landing/src/entries/publikasi.tsx
+?? landing/src/pages/BeritaDetailPage.tsx
+?? landing/src/pages/BeritaPage.tsx
+?? landing/src/pages/PublikasiPage.tsx
+?? lib/audit.ts
+?? lib/db.ts
+?? lib/guard.ts
+?? lib/news.ts
+?? lib/normalize.ts
+?? lib/publications.ts
+?? lib/result.ts
+?? lib/rules.ts
+?? scripts/
+?? tests/

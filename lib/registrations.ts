@@ -1,113 +1,251 @@
-import { supabase } from './supabase'
-import { generateDynamicMemberId } from './id_generator'
+import 'server-only'
+import { db, DbError, tx, type SqlValue } from './db.ts'
+import { writeAudit, type Actor } from './audit.ts'
+import { Abort, failFrom, type GuardFailCode } from './guard.ts'
+import { generateDynamicMemberId } from './id_generator.ts'
+import {
+  cleanText,
+  escapeLike,
+  InvalidInput,
+  oneOf,
+  optHttpUrl,
+  optMultiline,
+  parseRowId,
+  reqEmail,
+  reqInt,
+  reqText,
+} from './normalize.ts'
+import { clampPage, fail, ok, type Page, type Result } from './result.ts'
+import { currentYearWIB } from './rules.ts'
 
-// 1. Fungsi untuk mengajukan pendaftaran anggota baru (Sisi Publik / Calon Anggota)
-export async function submitRegistration(formData: {
+/**
+ * Pendaftaran anggota (publik) dan verifikasi pengurus (BR-08).
+ * Email duplikat -> { ok: true, duplicate: true } tanpa insert; API tetap menjawab sukses generik
+ * (tidak membocorkan keberadaan email; duplikat ditangani pengurus).
+ */
+
+export type RegistrationInput = {
+  nama: unknown
+  email: unknown
+  institusi: unknown
+  tahun_daftar: unknown
+  bukti_bayar?: unknown
+  persetujuan_privasi: unknown
+}
+
+export type NormalizedRegistration = {
   nama: string
   email: string
   institusi: string
   tahun_daftar: number
-  bukti_bayar?: string
-}) {
-  // Langkah A: Masukkan data ke tabel members (member_id masih null karena belum disetujui)
-  const { data: memberData, error: memberError } = await supabase
-    .from('members')
-    .insert([
-      {
-        member_id: null,
-        nama: formData.nama,
-        email: formData.email,
-        institusi: formData.institusi,
-        tahun_daftar: formData.tahun_daftar,
-        status: 'Pending',
-        tampil_di_publik: false
-      }
-    ])
-    .select()
-    .single()
-
-  if (memberError) {
-    console.error('Gagal membuat data member untuk pendaftaran:', memberError.message)
-    return { success: false, error: memberError.message }
-  }
-
-  // Langkah B: Catat ke tabel registrations
-  const { data: regData, error: regError } = await supabase
-    .from('registrations')
-    .insert([
-      {
-        anggota_id: memberData.id,
-        status: 'Pending',
-        bukti_bayar: formData.bukti_bayar || null
-      }
-    ])
-    .select()
-
-  if (regError) {
-    console.error('Gagal menyimpan record registrasi:', regError.message)
-    return { success: false, error: regError.message }
-  }
-
-  return { success: true, data: regData }
+  bukti_bayar: string | null
 }
 
-// 2. Fungsi untuk proses verifikasi oleh pengurus/admin (Sisi Admin - BR-08)
-export async function verifyRegistration(
-  registrationId: string,
-  pengurusId: string,
-  action: 'Approved' | 'Rejected',
-  alasanPenolakan?: string
-) {
-  // A. Ambil data registrasi beserta tahun_daftar dari tabel members
-  const { data: reg, error: fetchError } = await supabase
-    .from('registrations')
-    .select('anggota_id, members(tahun_daftar)')
-    .eq('id', registrationId)
-    .single()
-
-  if (fetchError || !reg) {
-    return { success: false, error: 'Data registrasi tidak ditemukan' }
+/** Normalisasi + validasi sesuai KONTRAK-DATA (melempar InvalidInput). Murni kecuali tanggal sekarang. */
+export function normalizeRegistration(input: RegistrationInput, now: Date = new Date()): NormalizedRegistration {
+  if (input.persetujuan_privasi !== true) throw new InvalidInput('persetujuan_privasi')
+  const year = currentYearWIB(now)
+  return {
+    nama: reqText(input.nama, 'nama', 200, 2),
+    email: reqEmail(input.email),
+    institusi: reqText(input.institusi, 'institusi', 200, 2),
+    tahun_daftar: reqInt(input.tahun_daftar, 'tahun_daftar', year, year + 1),
+    bukti_bayar: optHttpUrl(input.bukti_bayar, 'bukti_bayar', 2000),
   }
+}
 
-  // B. Update status di tabel registrations
-  const { error: updateRegError } = await supabase
-    .from('registrations')
-    .update({
-      status: action,
-      pengurus_id: pengurusId,
-      alasan_penolakan: action === 'Rejected' ? alasanPenolakan : null
+/** Satu transaksi: member Pending + registrations Pending. */
+export async function submitRegistration(
+  input: RegistrationInput,
+): Promise<Result<{ duplicate: boolean }, GuardFailCode>> {
+  try {
+    const data = normalizeRegistration(input)
+    return await tx(async (t) => {
+      const existing = await t.select<{ id: number }>('SELECT id FROM members WHERE email = ? LIMIT 1', [data.email])
+      if (existing.length > 0) return ok({ duplicate: true })
+      const m = await t.run(
+        `INSERT INTO members (member_id, nama, email, institusi, tahun_daftar, status, tampil_di_publik)
+         VALUES (NULL, ?, ?, ?, ?, 'Pending', 0)`,
+        [data.nama, data.email, data.institusi, data.tahun_daftar],
+      )
+      await t.run(
+        `INSERT INTO registrations (anggota_id, status, bukti_bayar, persetujuan_privasi_at)
+         VALUES (?, 'Pending', ?, UTC_TIMESTAMP())`,
+        [m.insertId, data.bukti_bayar],
+      )
+      return ok({ duplicate: false })
     })
-    .eq('id', registrationId)
-
-  if (updateRegError) {
-    return { success: false, error: updateRegError.message }
+  } catch (err) {
+    // Balapan dua permintaan dengan email sama: UNIQUE menolak yang kedua -> tetap satu baris.
+    if (err instanceof DbError && err.code === 'duplicate') return ok({ duplicate: true })
+    return failFrom('submitRegistration', err)
   }
+}
 
-  // C. Jika Approved, generate Member ID resmi lalu aktifkan status member
-  if (action === 'Approved') {
-    const memberRelation = Array.isArray(reg.members) ? reg.members[0] : reg.members
-    const tahunDaftar = memberRelation?.tahun_daftar || new Date().getFullYear()
-    const officialMemberId = await generateDynamicMemberId(tahunDaftar)
+export type VerifyAction = 'Approved' | 'Rejected'
+export type VerifyFailCode = GuardFailCode | 'not_found' | 'not_pending'
 
-    const { error: updateMemberError } = await supabase
-      .from('members')
-      .update({
-        member_id: officialMemberId,
-        status: 'Active',
-        tampil_di_publik: true
+/** Penerima notifikasi (untuk lib/mailer.ts). HANYA dipakai di server; jangan dikirim ke klien. */
+export type VerifyRecipient = { nama: string; email: string | null }
+
+/**
+ * Verifikasi pendaftaran dalam SATU transaksi:
+ * kunci baris registrasi + anggota, status harus Pending (cegah persetujuan ganda),
+ * Approved -> terbitkan Member ID (generator di transaksi yang sama; dipakai ulang bila anggota sudah punya),
+ * aktifkan anggota dan tampil_di_publik = 1. Rejected -> anggota Rejected, tidak tampil; alasan WAJIB 1–500 (R7).
+ * audit_log dicatat (tanpa alasan/nama/email).
+ */
+export async function verifyRegistration(
+  registrationId: number | string,
+  action: VerifyAction,
+  actor: Actor & { adminId: number },
+  alasanPenolakan?: string | null,
+): Promise<Result<{ status: VerifyAction; member_id: string | null; penerima: VerifyRecipient }, VerifyFailCode>> {
+  const regId = parseRowId(registrationId)
+  if (regId === null) return fail('not_found')
+  try {
+    const act = oneOf(action, 'action', ['Approved', 'Rejected'] as const)
+    let alasan: string | null = null
+    if (act === 'Rejected') {
+      alasan = optMultiline(alasanPenolakan, 'alasan_penolakan', 500)
+      if (alasan === null) throw new InvalidInput('alasan_penolakan')
+    }
+
+    return await tx(async (t) => {
+      const rows = await t.select<{
+        status: string
+        anggota_id: number
+        tahun_daftar: number | null
+        member_id: string | null
+        nama: string
+        email: string | null
+      }>(
+        `SELECT r.status, r.anggota_id, m.tahun_daftar, m.member_id, m.nama, m.email
+           FROM registrations r JOIN members m ON m.id = r.anggota_id
+          WHERE r.id = ? FOR UPDATE`,
+        [regId],
+      )
+      const reg = rows[0]
+      if (!reg) throw new Abort('not_found')
+      if (reg.status !== 'Pending') throw new Abort('not_pending')
+
+      let memberId: string | null = null
+      if (act === 'Approved') {
+        memberId = reg.member_id ?? (await generateDynamicMemberId(t, reg.tahun_daftar ?? currentYearWIB()))
+        await t.run(
+          `UPDATE members SET member_id = ?, status = 'Active', tampil_di_publik = 1, updated_at = UTC_TIMESTAMP() WHERE id = ?`,
+          [memberId, reg.anggota_id],
+        )
+      } else {
+        await t.run(
+          `UPDATE members SET status = 'Rejected', tampil_di_publik = 0, updated_at = UTC_TIMESTAMP() WHERE id = ? AND status = 'Pending'`,
+          [reg.anggota_id],
+        )
+      }
+      await t.run(
+        `UPDATE registrations SET status = ?, pengurus_id = ?, alasan_penolakan = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`,
+        [act, actor.adminId, alasan, regId],
+      )
+      await writeAudit(t, actor, {
+        aksi: act === 'Approved' ? 'registration.approve' : 'registration.reject',
+        entitas: 'registrations',
+        entitasId: regId,
+        detail: memberId ? `member_id ${memberId}` : null,
       })
-      .eq('id', reg.anggota_id)
-
-    if (updateMemberError) {
-      return { success: false, error: updateMemberError.message }
-    }
-
-    return {
-      success: true,
-      memberId: officialMemberId,
-      message: `Pendaftaran disetujui dengan Member ID ${officialMemberId}`
-    }
+      return ok({ status: act, member_id: memberId, penerima: { nama: reg.nama, email: reg.email } })
+    })
+  } catch (err) {
+    if (err instanceof Abort) return fail(err.code as 'not_found' | 'not_pending')
+    return failFrom('verifyRegistration', err)
   }
+}
 
-  return { success: true, message: 'Pendaftaran berhasil ditolak' }
+// ---------- admin: daftar ----------
+
+export const REGISTRATION_STATUSES = ['Pending', 'Approved', 'Rejected'] as const
+export type RegistrationStatus = (typeof REGISTRATION_STATUSES)[number]
+
+export type AdminRegistration = {
+  id: number
+  status: RegistrationStatus
+  bukti_bayar: string | null
+  alasan_penolakan: string | null
+  persetujuan_privasi_at: Date
+  created_at: Date
+  anggota_id: number
+  nama: string
+  email: string | null
+  institusi: string | null
+  tahun_daftar: number | null
+  pengurus_id: number | null
+}
+
+/** Daftar pendaftaran (admin). `q` mencari nama/email (LIKE di-escape, nilai lewat parameter). */
+export async function listRegistrations(
+  filter: { status?: RegistrationStatus; q?: string; page?: number; pageSize?: number } = {},
+): Promise<Result<Page<AdminRegistration>, GuardFailCode>> {
+  try {
+    const where: string[] = []
+    const params: SqlValue[] = []
+    if (filter.status !== undefined) {
+      where.push('r.status = ?')
+      params.push(oneOf(filter.status, 'status', REGISTRATION_STATUSES))
+    }
+    const q = typeof filter.q === 'string' ? cleanText(filter.q).slice(0, 100) : ''
+    if (q) {
+      const like = `%${escapeLike(q)}%`
+      where.push('(m.nama LIKE ? OR m.email LIKE ?)')
+      params.push(like, like)
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+    const { page, pageSize, offset } = clampPage(filter.page, filter.pageSize)
+    const [countRow] = await db.select<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM registrations r JOIN members m ON m.id = r.anggota_id ${whereSql}`,
+      params,
+    )
+    const rows = await db.select<AdminRegistration>(
+      `SELECT r.id, r.status, r.bukti_bayar, r.alasan_penolakan, r.persetujuan_privasi_at, r.created_at,
+              r.anggota_id, m.nama, m.email, m.institusi, m.tahun_daftar, r.pengurus_id
+         FROM registrations r JOIN members m ON m.id = r.anggota_id
+         ${whereSql}
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset],
+    )
+    return ok({ items: rows, total: Number(countRow?.n ?? 0), page, pageSize })
+  } catch (err) {
+    return failFrom('listRegistrations', err)
+  }
+}
+
+export type AdminRegistrationDetail = AdminRegistration & {
+  updated_at: Date
+  member_id: string | null
+  member_status: string
+  pengurus_nama: string | null
+}
+
+/** Detail satu pendaftaran untuk halaman verifikasi (tanpa nomor_keanggotaan_lama). */
+export async function getRegistrationDetail(
+  id: number | string,
+): Promise<Result<{ item: AdminRegistrationDetail }, GuardFailCode | 'not_found'>> {
+  const regId = parseRowId(id)
+  if (regId === null) return fail('not_found')
+  try {
+    const rows = await db.select<AdminRegistrationDetail>(
+      `SELECT r.id, r.status, r.bukti_bayar, r.alasan_penolakan, r.persetujuan_privasi_at, r.created_at, r.updated_at,
+              r.anggota_id, m.nama, m.email, m.institusi, m.tahun_daftar, m.member_id, m.status AS member_status,
+              r.pengurus_id, a.nama AS pengurus_nama
+         FROM registrations r
+         JOIN members m ON m.id = r.anggota_id
+         LEFT JOIN admins a ON a.id = r.pengurus_id
+        WHERE r.id = ?`,
+      [regId],
+    )
+    const item = rows[0]
+    if (!item) return fail('not_found')
+    return ok({ item })
+  } catch (err) {
+    return failFrom('getRegistrationDetail', err)
+  }
 }
