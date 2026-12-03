@@ -19,7 +19,7 @@ skripnya sudah tertulis; jalankan ulang dengan MySQL sebelum rilis (lihat "Yang 
 | --- | --- | --- |
 | Kritis | 0 | — |
 | Tinggi | 0 | — |
-| Sedang | 4 | terbuka: perlu keputusan/verifikasi di hosting (S-01, S-02, S-03, S-04) |
+| Sedang | 4 | terbuka: perlu keputusan/verifikasi di hosting (S-01, S-02, S-04); S-03 dimitigasi R14 (HSTS 1 minggu, kenaikan bertahap terbuka) |
 | Rendah | 8 | 2 diperbaiki (R-01, R-02), 6 terbuka/diterima |
 | Info | 6 | catatan |
 
@@ -49,11 +49,15 @@ Hasil `npm run test:security` (server produksi lokal, tanpa DB): **LULUS 43, GAG
 - Rekomendasi: setelah deploy, uji dengan `X-Forwarded-For` palsu (langkah 9 `docs/DEPLOY-HOSTINGER.md`) dan sesuaikan
   `TRUST_PROXY_HOPS`/`CLIENT_IP_HEADER`; jangan buka port Node langsung; bila spam muncul: limiter di tabel MySQL + Turnstile/captcha.
 
-**S-03 — HSTS `includeSubDomains` 2 tahun** · terbuka, keputusan sebelum rilis
-- Bukti: produksi mengirim `Strict-Transport-Security: max-age=63072000; includeSubDomains` (diverifikasi di `next start`).
-- Dampak: setelah satu kunjungan, browser menolak HTTP ke **semua** subdomain `inapr.org` selama 2 tahun. Subdomain tanpa SSL
+**S-03 — HSTS `includeSubDomains` 2 tahun** · **dimitigasi (R14)**, kenaikan bertahap terbuka
+- Bukti awal: produksi mengirim `Strict-Transport-Security: max-age=63072000; includeSubDomains` (diverifikasi di `next start`).
+- Dampak awal: setelah satu kunjungan, browser menolak HTTP ke **semua** subdomain `inapr.org` selama 2 tahun. Subdomain tanpa SSL
   (mis. layanan lama, email web) akan tidak bisa dibuka. Sulit ditarik kembali.
-- Rekomendasi: inventaris subdomain dulu. Bila ragu, rilis dengan `max-age=300` tanpa `includeSubDomains`, naikkan bertahap.
+- R14 (keputusan pemilik proyek): `next.config.ts` kini mengirim `Strict-Transport-Security: max-age=604800` (1 minggu),
+  **tanpa** `includeSubDomains` dan **tanpa** `preload`; hanya di produksi. CSP tetap Report-Only (tidak berubah).
+- Rencana: naikkan bertahap setelah HTTPS stabil di **semua** subdomain: 1 minggu (`604800`) → 1 bulan (`2592000`) →
+  6 bulan (`15552000`). `includeSubDomains`/`preload` hanya setelah inventaris subdomain selesai dan semuanya HTTPS.
+  Tiap kenaikan: ubah `next.config.ts`, build, deploy, cek `curl -I`. Checklist: `docs/LAUNCH-CHECKLIST.md`.
 
 **S-04 — Pengujian berbasis DB belum pernah berjalan** · terbuka (celah jaminan, bukan celah yang terbukti)
 - Bukti: semua laporan R3–R9 menandai bagian DB "TIDAK DIJALANKAN"; `npm run e2e` 25 langkah DB tidak dijalankan.
@@ -73,11 +77,18 @@ Hasil `npm run test:security` (server produksi lokal, tanpa DB): **LULUS 43, GAG
 - Perbaikan: rewrite `beforeFiles` `/robots.txt` → `/landing/robots.txt`, `/sitemap.xml` → `/landing/sitemap.xml`
   (draf: robots `Disallow: /`, sitemap tidak ada → 404). Diverifikasi di e2e: `/robots.txt` 200 `text/plain`.
 
-**R-03 — Ekspor CSV peserta berisi email** · terbuka, keputusan R8 (diterima sementara)
-- Bukti: `GET /api/admin/participants/export` kolom `nama,email,institusi,status_kehadiran,terdaftar`.
-- Mitigasi: hanya sesi admin, GET dengan cookie `SameSite=Strict` (tidak bisa dibaca lintas situs), dicatat di audit log, sel
-  dinetralkan dari formula injection. Ekspor anggota TIDAK berisi email.
-- Rekomendasi: pengurus memutuskan apakah email memang perlu; sebutkan di `/privasi` bahwa panitia mengolah email peserta.
+**R-03 — Ekspor CSV berisi email (peserta DAN anggota)** · diterima: keputusan pemilik proyek (R8 peserta, R14 anggota)
+- Bukti: `GET /api/admin/participants/export` kolom `nama,email,institusi,status_kehadiran,terdaftar`;
+  sejak R14 `GET /api/admin/members/export` kolom `nama,institusi,email,status,tahun` (tetap tanpa `member_id` dan nomor lama).
+- Keputusan R14: email ikut di **kedua** ekspor (diseragamkan) atas keputusan pemilik proyek, agar pengurus bisa menghubungi
+  anggota/peserta dari satu berkas.
+- Mitigasi: hanya admin yang login (`requireAdminApi` di server; tanpa sesi 401, metode lain 405), GET dengan cookie
+  `SameSite=Strict` (tidak bisa dipicu/dibaca lintas situs), respons `no-store`, setiap ekspor dicatat di `audit_log`
+  (aksi + jumlah baris saja, tanpa isi data), **semua** sel termasuk email dinetralkan dari formula injection (awalan `'`).
+- Catatan retensi/privasi: berkas CSV yang diunduh berisi data pribadi di luar kendali aplikasi. Pengurus wajib menyimpannya
+  hanya selama diperlukan, tidak membagikannya di luar pengurus, dan menghapusnya setelah dipakai. `/privasi` harus
+  menyebut bahwa pengurus mengolah email anggota dan peserta (termasuk lewat ekspor), beserta masa retensi dan hak hapus:
+  teks final = **T4** (masih draf).
 
 **R-04 — `TRACE /` dijawab 500 "Internal Server Error"** · terbuka (perilaku Next)
 - Bukti: `curl -X TRACE` → 500 teks pendek, tidak menggemakan permintaan, tanpa stack. Tidak berbahaya; menambah baris log.
@@ -110,8 +121,9 @@ Hasil `npm run test:security` (server produksi lokal, tanpa DB): **LULUS 43, GAG
   `inapr-frontend/.env.example`, `web/.env.example` belum di-track), isinya nilai contoh. Password di `scripts/test-*.mjs` dan
   `tests/auth.unit.test.ts` adalah data uji palsu. `web/.env.local` tidak ada.
 - **I-03** Sisa Supabase: tidak ada di kode `web` (selain `web/landing`, lihat L-01).
-- **I-04** `experimental.agentFeedback: true` di `next.config.ts`: hanya berlaku untuk `next dev`; membuat Next menulis blok di
-  `AGENTS.md` yang meminta agen AI mengirim laporan ke Next.js. Tidak memengaruhi produksi. Keputusan tim: matikan bila tidak diinginkan.
+- **I-04** `experimental.agentFeedback` · **dihapus (R14)**. Dulu `true` di `next.config.ts` (hanya `next dev`): membuat Next
+  menulis blok di `AGENTS.md` yang meminta agen AI mengirim laporan ke Next.js. Opsi dan blok `experimental` kini dihapus;
+  `AGENTS.md` tidak berubah (`git diff AGENTS.md` kosong).
 - **I-05** Host header: `GET /admin` dengan `Host: evil.example` → `Location: /admin/login` (relatif), tidak ada pengalihan ke host asing.
 - **I-06** Konfigurasi produksi: `next start` = `NODE_ENV=production`; halaman galat generik (tanpa `error.message`/stack di
   `app/admin/error.tsx`, `(panel)/error.tsx`); log aplikasi hanya label + nama kelas galat (`grep console.` di `lib/`, `app/`);
@@ -135,7 +147,7 @@ Hasil `npm run test:security` (server produksi lokal, tanpa DB): **LULUS 43, GAG
 | SQLi | 7 muatan × path id/slug (GET & POST) → 404 sebelum query; query string diabaikan; `SLEEP()` tidak menunda; badan POST → 400/429/503, tanpa 500/bocoran | lulus |
 | SQLi | telaah: semua query `?` terparameter; nama kolom dinamis hanya dari daftar tetap di kode; `LIMIT` konstanta/angka tervalidasi | lulus |
 | XSS | slug `<script>` → 404 JSON; path 404 dan `/admin/login?error=` tidak menggemakan; tanpa `dangerouslySetInnerHTML` | lulus; XSS tersimpan di halaman berisi data: unit lulus, HTTP+DB TIDAK DIJALANKAN |
-| CSV injection | `= + - @ tab CR`, spasi awal → diawali `'`; dikutip | unit lulus; ekspor nyata TIDAK DIJALANKAN |
+| CSV injection | `= + - @ tab CR`, spasi awal → diawali `'`; dikutip; berlaku untuk SEMUA sel termasuk email (R14) | unit lulus |
 | Header injection | CRLF di path/query (4 pola) → tidak ada header baru; `Content-Disposition` hanya dari tanggal/angka | lulus |
 | Open redirect | 8 pola (`//evil`, `/\evil`, `%2F%2F`, `?next=`/`redirect=`/`returnTo=`) → tidak ada Location ke host asing; app tidak punya parameter tujuan | lulus |
 | Berkas sensitif | 25 path (`.env*`, `.git`, `package.json`, `db/*.sql`, `lib/*.ts`, traversal `%2e%2e`/`..%2f`) → tidak tersaji | lulus |

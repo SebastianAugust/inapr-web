@@ -16,6 +16,17 @@ Memasukkan daftar anggota lama (sumber: `inapr.org/memberlist_files/sheet001.htm
 - Konflik (nomor dipakai nama lain; nama kembar dengan nomor berbeda) tidak ditambah kecuali `--allow-conflicts`.
 - Ringkasan masuk `audit_log` (aksi `import_legacy_members`, hanya jumlah). Nomor tidak pernah dicetak penuh atau dicatat.
 
+## Konflik
+Catatan R14 (dokumen saja; perilaku skrip impor TIDAK diubah). Nomor baris merujuk ke baris data di `laporan-migrasi.md`
+(di luar repo); nama dan nomor sengaja tidak ditulis di sini.
+- Baris yang dilewati skrip (konflik/duplikat) **TIDAK diimpor** sampai ditinjau manusia. Jangan memakai `--allow-conflicts`
+  untuk "membereskan" daftar ini.
+- Menunggu konfirmasi **pengurus lama**:
+  - dua pasangan **nomor ganda** (satu nomor dipakai dua nama): baris **80/255** dan **96/208**;
+  - satu pasangan **nama kembar dengan nomor berbeda**: baris **250/337**.
+- `--apply` (item T14) dijalankan **hanya setelah** ketiga pasangan itu dikonfirmasi dan keputusan dicatat (mis. di
+  `laporan-migrasi.md`). Setelah dikonfirmasi: perbaiki CSV privat sesuai keputusan, ulangi dry-run, baru apply.
+
 ## Risiko
 - Data bertanggal April 2020; mungkin usang. Nama bergelar bisa lolos dari deteksi kembar (heuristik).
 - Seluruh nama tampil publik (disetujui mentor); nomor keanggotaan tetap privat dan tidak ada di API publik. Verifikasi `GET /api/public/members` hanya mengembalikan `nama`/`institusi`.

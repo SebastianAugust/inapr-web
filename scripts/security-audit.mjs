@@ -369,7 +369,11 @@ async function headerChecks() {
     if (kind === 'site' && !h('content-security-policy-report-only')) miss.push('CSP-RO')
     if ((kind === 'admin' || kind === 'adminapi') && !/frame-ancestors 'none'/.test(h('content-security-policy'))) miss.push('CSP frame-ancestors')
     if (h('x-powered-by')) miss.push('X-Powered-By ada')
-    if (process.env.EXPECT_HSTS !== '0' && !/max-age=\d{7,}/.test(h('strict-transport-security'))) miss.push('HSTS')
+    // HSTS (R14): minimal 1 minggu, tanpa includeSubDomains/preload sampai inventaris subdomain selesai (audit S-03).
+    if (process.env.EXPECT_HSTS !== '0') {
+      const hsts = h('strict-transport-security')
+      if (!(Number(/max-age=(\d+)/.exec(hsts)?.[1] ?? 0) >= 604800) || /includeSubDomains|preload/i.test(hsts)) miss.push('HSTS')
+    }
     if ((kind === 'admin' || kind === 'adminapi') && h('cache-control') !== 'no-store') miss.push(`no-store(${h('cache-control')})`)
     if ((kind === 'admin' || kind === 'adminapi') && !/noindex/.test(h('x-robots-tag'))) miss.push('noindex')
     if ((kind === 'api' || kind === 'adminapi') && !/noindex/.test(h('x-robots-tag'))) miss.push('X-Robots-Tag')

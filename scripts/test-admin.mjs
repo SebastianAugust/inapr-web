@@ -9,7 +9,8 @@
  *   rute ekspor CSV (401/405/503), header admin, halaman tidak membocorkan data saat DB mati.
  * - Dengan MySQL (DB_* lokal di .env.local): membuat superadmin & pengurus SEMENTARA (email @r7-test.example,
  *   password acak yang tidak dicetak), login, lalu menguji: pengurus tidak bisa membuka halaman superadmin,
- *   XSS di nama tampil sebagai teks, pencarian/filter, ekspor CSV aman (tanpa email/nomor lama, awalan ' pada rumus),
+ *   XSS di nama tampil sebagai teks, pencarian/filter, ekspor CSV aman (R14: dengan email; tanpa member_id/nomor lama;
+ *   awalan ' pada rumus),
  *   lalu menghapus data uji. Alur klik Setujui (aksi server) diuji di scripts/e2e-admin.mjs (browser headless).
  * - Tidak pernah mencetak password, token, atau isi cookie.
  */
@@ -155,7 +156,7 @@ const DB_CASES = [
   'pencarian pendaftaran (q) menemukan data uji',
   'XSS di nama tampil sebagai teks (ter-escape)',
   'daftar anggota tidak menampilkan nomor keanggotaan lama',
-  'ekspor CSV: header 4 kolom, tanpa email, awalan kutip pada sel rumus',
+  'ekspor CSV: header 5 kolom (dengan email, R14), tanpa member_id/nomor lama, awalan kutip pada sel rumus',
   'R8: pengurus tidak bisa membuka pengaturan nomor & audit log (dialihkan)',
   'R8: superadmin membuka pengaturan nomor & audit log',
   'R8: XSS di tema kegiatan & judul berita tampil sebagai teks di panel',
@@ -254,9 +255,10 @@ async function dbSuite() {
       r.status === 200 &&
         (r.headers.get('content-type') || '').startsWith('text/csv') &&
         /attachment/.test(r.headers.get('content-disposition') || '') &&
-        lines[0] === 'nama,institusi,status,tahun_daftar' &&
+        lines[0] === 'nama,institusi,email,status,tahun' &&
         lines.some((l) => l.startsWith(`"'=HYPERLINK(`)) &&
-        !r.text.includes('@r7-test.example'),
+        memberEmails.every((e) => r.text.includes(e)) &&
+        !/INAPR-\d{4}-|nomor_keanggotaan_lama|member_id/.test(r.text),
     )
 
     // ---------- R8 ----------

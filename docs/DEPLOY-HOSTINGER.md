@@ -98,8 +98,9 @@ npm run admin:create      # prompt: email, nama, peran (superadmin untuk akun pe
 1. Arahkan domain `inapr.org` (dan `www`) ke app Node di hPanel; pilih satu kanonik, alihkan yang lain (301).
 2. Aktifkan SSL (Let's Encrypt bawaan hPanel) dan "force HTTPS".
 3. Cookie admin `__Host-inapr_admin` hanya bekerja lewat HTTPS — login admin di HTTP akan gagal (wajar).
-4. HSTS dikirim app di produksi (`max-age=63072000; includeSubDomains`). **Sebelum rilis**: pastikan semua subdomain sudah HTTPS
-   atau turunkan dulu (lihat `docs/AUDIT-KEAMANAN.md` S-03).
+4. HSTS dikirim app di produksi: `max-age=604800` (1 minggu), tanpa `includeSubDomains` dan tanpa `preload` (R14). Naikkan
+   bertahap setelah HTTPS stabil di semua subdomain (1 minggu → 1 bulan → 6 bulan) dengan mengubah `next.config.ts`
+   (lihat `docs/AUDIT-KEAMANAN.md` S-03 dan `docs/LAUNCH-CHECKLIST.md`).
 5. Uji: `curl -I https://inapr.org/` → 200, header keamanan ada, tanpa `X-Powered-By`; `npm run test:security` dengan
    `API_BASE=https://inapr.org` HANYA di staging (skrip mengirim muatan uji dan memicu rate limit).
 

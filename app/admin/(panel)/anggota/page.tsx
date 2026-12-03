@@ -68,7 +68,7 @@ async function MemberList({ searchParams }: Props) {
         <>
           <p>
             <a href={exportHref} download>
-              Ekspor CSV (sesuai filter; nama, institusi, status, tahun)
+              Ekspor CSV (sesuai filter; nama, institusi, email, status, tahun)
             </a>
           </p>
           <div className="adm-table-wrap">

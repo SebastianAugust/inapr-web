@@ -43,7 +43,9 @@ sync ke `web/landing` (README, bagian "Alur sync landing") dan build ulang `web`
 ## D. Keamanan dan operasi
 
 - [ ] `APP_ORIGIN` produksi diisi (`https://inapr.org,https://www.inapr.org`); login + aksi admin berhasil (tidak 403).
-- [ ] SSL aktif, HTTP → HTTPS; HSTS: subdomain sudah HTTPS semua atau `includeSubDomains`/`max-age` diturunkan (audit S-03).
+- [ ] SSL aktif, HTTP → HTTPS. HSTS (audit S-03, R14): rilis dengan `max-age=604800` (1 minggu) **tanpa** `includeSubDomains`
+      dan **tanpa** `preload`. Naikkan bertahap setelah HTTPS stabil di semua subdomain: 1 minggu → 1 bulan (`2592000`) →
+      6 bulan (`15552000`); `includeSubDomains`/`preload` hanya setelah inventaris subdomain selesai. Catat tanggal tiap kenaikan.
 - [ ] Proxy/IP klien diverifikasi (DEPLOY langkah 9); `TRUST_PROXY_HOPS` sesuai.
 - [ ] `npm run test:security` terhadap **staging** lulus; `npm audit --omit=dev` 0 kerentanan tinggi/kritis.
 - [ ] Keputusan CSP (audit S-01): tetap Report-Only untuk rilis pertama atau ditegakkan.

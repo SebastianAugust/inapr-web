@@ -29,7 +29,7 @@ Superadmin mencakup pengurus. Menu disaring per peran di server (`lib/admin/nav.
 | `/admin/anggota` | semua | Daftar anggota: filter status & tampil publik, cari (nama/email/institusi/Member ID), 25 baris/halaman, tautan Ekspor CSV. TANPA nomor lama. |
 | `/admin/anggota/baru` | semua | Tambah anggota manual (Aktif, Member ID terbit otomatis). |
 | `/admin/anggota/[id]` | semua | Detail + ubah (nama, email, institusi, tahun, status Aktif/Nonaktif, tampil publik) + Nonaktifkan. Nomor keanggotaan lama hanya untuk superadmin. |
-| `/api/admin/members/export` | semua | CSV (nama, institusi, status, tahun_daftar) sesuai filter; maks. 10.000 baris; dicatat di audit_log. |
+| `/api/admin/members/export` | semua | CSV (nama, institusi, email, status, tahun) sesuai filter; maks. 10.000 baris; dicatat di audit_log (jumlah baris saja). |
 | `/admin/akun` | superadmin | Daftar akun admin + buat akun (password sementara sekali tampil). |
 | `/admin/akun/[id]` | superadmin | Ganti peran, reset password, cabut semua sesi, nonaktifkan/aktifkan. |
 | `/admin/kata-sandi` | semua | Ganti kata sandi sendiri. |
@@ -91,8 +91,11 @@ Email: `lib/mailer.ts` mendefinisikan antarmuka `Mailer`; implementasi aktif NOO
   menjadi Aktif wajib sudah punya Member ID; Pending/Rejected hanya berubah lewat verifikasi.
 - Nonaktifkan → `setMemberStatus('Inactive')` (konfirmasi dua tahap; data tidak dihapus).
 - Setiap perubahan → `updateTag('public:members')`.
-- Ekspor CSV: kolom nama, institusi, status, tahun_daftar; TANPA email, Member ID, nomor lama. Sel yang diawali
-  `=`, `+`, `-`, `@`, tab, CR (juga setelah spasi awal) diberi awalan `'` (anti CSV/formula injection); BOM UTF-8, CRLF.
+- Ekspor CSV: kolom `nama, institusi, email, status, tahun` (`MEMBER_CSV_HEADER`). Email ikut sejak R14, keputusan pemilik
+  proyek, seragam dengan ekspor peserta (lihat `docs/AUDIT-KEAMANAN.md` R-03 untuk catatan retensi/privasi). TANPA Member ID
+  dan nomor lama. Hanya admin yang login (`requireAdminApi`); tiap ekspor dicatat di audit_log tanpa isi data. SEMUA sel
+  (termasuk email) yang diawali `=`, `+`, `-`, `@`, tab, CR (juga setelah spasi awal) diberi awalan `'` (anti CSV/formula
+  injection); BOM UTF-8, CRLF.
 
 ## Akun admin (superadmin)
 

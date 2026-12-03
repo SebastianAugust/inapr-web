@@ -158,10 +158,17 @@ function memberWhere(filter: MemberListFilter): { whereSql: string; params: SqlV
 
 export const MEMBER_EXPORT_LIMIT = 10_000
 
-export type MemberExportRow = { nama: string; institusi: string | null; status: MemberStatus; tahun_daftar: number | null }
+export type MemberExportRow = {
+  nama: string
+  institusi: string | null
+  email: string | null
+  status: MemberStatus
+  tahun_daftar: number | null
+}
 
 /**
- * Ekspor CSV (admin): HANYA nama, institusi, status, tahun_daftar (tanpa email, member_id, nomor lama).
+ * Ekspor CSV (admin): HANYA nama, institusi, email, status, tahun_daftar (tanpa member_id, nomor lama).
+ * Email ikut sejak R14 (keputusan pemilik proyek; lihat docs/AUDIT-KEAMANAN.md).
  * Filter sama dengan listMembers; maks. 10.000 baris. Ekspor dicatat di audit_log (jumlah baris saja).
  */
 export async function exportMembers(
@@ -171,13 +178,14 @@ export async function exportMembers(
   try {
     const { whereSql, params } = memberWhere(filter)
     const rows = await db.select<MemberExportRow>(
-      `SELECT nama, institusi, status, tahun_daftar FROM members ${whereSql} ORDER BY nama ASC, id ASC LIMIT ?`,
+      `SELECT nama, institusi, email, status, tahun_daftar FROM members ${whereSql} ORDER BY nama ASC, id ASC LIMIT ?`,
       [...params, MEMBER_EXPORT_LIMIT + 1],
     )
     const truncated = rows.length > MEMBER_EXPORT_LIMIT
     const items = rows.slice(0, MEMBER_EXPORT_LIMIT).map((r) => ({
       nama: r.nama,
       institusi: r.institusi,
+      email: r.email,
       status: r.status,
       tahun_daftar: r.tahun_daftar === null ? null : Number(r.tahun_daftar),
     }))

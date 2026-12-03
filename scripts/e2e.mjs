@@ -19,6 +19,10 @@
  *   (d) kegiatan dibuka -> daftar peserta -> admin melihat; kegiatan ditutup/tidak terbit ditolak;
  *   (e) berita Draft vs Terbit (seed + ubah lewat formulir admin);
  *   (g) pendaftaran LEWAT FORMULIR /daftar di browser -> tampil Menunggu di /admin/pendaftaran -> Setujui (R11);
+ *   (h) tema admin: default terang walau OS gelap, toggle + ingat pilihan, tanpa kilatan (R11);
+ *   (i) tema landing: default terang walau OS gelap (emulasi CDP), toggle + ingat pilihan, tanpa kilatan; kolom jebakan
+ *       formulir (`isian_q7x2k`, payload `alamat_web`) terisi -> tepat 1 POST, 200 {ok:true}, TANPA baris baru, log server
+ *       mencatat alasannya tanpa data pribadi; pembanding isian normal -> baris Pending (R13);
  *   (f) logout mencabut sesi (cookie lama 401, baris sesi terhapus); peran pengurus ditolak dari halaman superadmin.
  * Tanpa MySQL: langkah DB ditandai TIDAK DIJALANKAN (bukan lulus); (a) dan sebagian (b) tetap dijalankan.
  * Server yang dijalankan skrip ini selalu dihentikan di akhir.
@@ -351,6 +355,13 @@ const DB_FLOWS = {
     'tombol "Tema gelap" (aria-pressed) mengganti ke gelap dan menyimpan pilihan',
     'muat ulang: tetap gelap sejak elemen admin pertama muncul (tanpa kilatan terang); kembali ke terang',
   ],
+  i: [
+    'landing: kunjungan pertama dengan OS gelap -> / dan /daftar TERANG sejak <body> pertama',
+    'landing: tombol tema -> gelap (aria-pressed), tersimpan; muat ulang gelap sejak <body> pertama (tanpa kilatan)',
+    'formulir: kolom jebakan (isian_q7x2k) terisi -> tepat 1 POST (alamat_web terkirim) -> 200 {ok:true}, TANPA baris baru',
+    'log server mencatat "kolom jebakan ... terisi" tanpa nama/email/isi jebakan',
+    'pembanding: isian normal (jebakan kosong) -> tepat 1 POST 200 {ok:true}, baris Pending ada',
+  ],
   f: [
     'pengurus ditolak dari halaman superadmin (/admin/akun, /admin/pengaturan-nomor, /admin/audit-log)',
     'login API -> /api/admin/me 200 -> logout 200 -> cookie lama 401, baris sesi terhapus',
@@ -363,6 +374,7 @@ const SECTION = {
   e: '(e) berita Draft vs Terbit',
   g: '(g) daftar LEWAT FORMULIR browser -> admin -> setujui',
   h: '(h) tema admin terang/gelap',
+  i: '(i) landing: tema default terang + kolom jebakan formulir',
   f: '(f) peran, logout, sesi',
 }
 
@@ -570,6 +582,137 @@ async function dbFlows(page) {
       DB_FLOWS.h[3],
       s4.first === 'dark' && s4.t === 'dark' && s4.bg === DARK_BG && s5.first === 'dark' && s5.bg === DARK_BG && back,
       `panel awal ${s4.first}/${s4.bg}; login awal ${s5.first}/${s5.bg}; kembali terang=${back}`,
+    )
+  }
+
+  // (i) Landing (R13): tema default terang walau OS gelap + toggle tanpa kilatan; kolom jebakan formulir ditangani SERVER.
+  {
+    const S = SECTION.i
+    const LIGHT_BG = 'rgb(241, 233, 228)'
+    const DARK_BG = 'rgb(37, 0, 1)'
+    const themeState = () =>
+      page
+        .eval(
+          `JSON.stringify({ t: document.documentElement.getAttribute('data-theme'), first: window.__landingThemeAtBody ?? null, bg: getComputedStyle(document.body).backgroundColor, os: matchMedia('(prefers-color-scheme: dark)').matches, saved: (() => { try { return localStorage.getItem('inapr-theme') } catch { return 'galat' } })() })`,
+        )
+        .then(JSON.parse)
+    const loaded = 'document.readyState === "complete"'
+    const toggle = `[...document.querySelectorAll('button[aria-pressed]')].find((b) => /mode (gelap|terang)/i.test(b.getAttribute('aria-label') || ''))`
+    const toggleReady = `(() => { const b = ${toggle}; return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')) })()`
+    try {
+      await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] })
+      // Catat tema saat <body> PERTAMA kali ada di DOM (sebelum paint isi): bukti tanpa kilatan.
+      await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+        source: `new MutationObserver((_, o) => { if (document.body) { window.__landingThemeAtBody = document.documentElement.getAttribute('data-theme') || 'tidak ada'; o.disconnect() } }).observe(document, { childList: true, subtree: true })`,
+      })
+      await page.goto(`${BASE}/`)
+      await page.waitFor(loaded)
+      await page.eval(`(() => { try { localStorage.removeItem('inapr-theme') } catch {} return true })()`)
+      const first = []
+      for (const p of ['/', '/daftar']) {
+        await page.goto(`${BASE}${p}`)
+        await page.waitFor(loaded)
+        first.push([p, await themeState()])
+      }
+      record(
+        S,
+        DB_FLOWS.i[0],
+        first.every(([, x]) => x.os && x.t === 'light' && x.first === 'light' && x.bg === LIGHT_BG && x.saved === null),
+        first.map(([p, x]) => `${p} OS gelap=${x.os} ${x.t}/awal ${x.first}/${x.bg}/simpan ${x.saved}`).join('; '),
+      )
+
+      const ready1 = await page.waitFor(toggleReady)
+      const pressed0 = ready1 ? await page.eval(`${toggle}.getAttribute('aria-pressed')`) : 'tombol tidak ada'
+      if (ready1) await page.eval(`${toggle}.click()`)
+      const dark = ready1 && (await page.waitFor(`document.documentElement.getAttribute('data-theme') === 'dark'`, 5000))
+      const pressed1 = ready1 ? await page.eval(`${toggle}.getAttribute('aria-pressed')`) : '-'
+      await page.goto(`${BASE}/`)
+      await page.waitFor(loaded)
+      const after = await themeState()
+      // Kembalikan ke terang agar langkah berikutnya tidak terpengaruh.
+      let back = false
+      if (await page.waitFor(toggleReady)) {
+        await page.eval(`${toggle}.click()`)
+        back = await page.waitFor(`document.documentElement.getAttribute('data-theme') === 'light' && localStorage.getItem('inapr-theme') === 'light'`, 5000)
+      }
+      record(
+        S,
+        DB_FLOWS.i[1],
+        dark && pressed0 === 'false' && pressed1 === 'true' && after.t === 'dark' && after.first === 'dark' && after.bg === DARK_BG && after.saved === 'dark' && back,
+        `aria-pressed ${pressed0} -> ${pressed1}; muat ulang ${after.t}/awal ${after.first}/${after.bg}/simpan ${after.saved}; kembali terang=${back}`,
+      )
+    } finally {
+      await page.cdp('Emulation.setEmulatedMedia', { features: [] }).catch(() => {})
+    }
+
+    // Formulir lewat browser. Tiap kiriman memakai IP uji sendiri (header x-forwarded-for via CDP) agar tidak berbagi
+    // kuota rate limit IP dengan (g); pembungkus fetch mencatat badan + jawaban JSON yang benar-benar dikirim landing.
+    const submitForm = async ({ nama, email, honeypot }) => {
+      await page.cdp('Network.setExtraHTTPHeaders', { headers: { 'x-forwarded-for': nextIp() } })
+      try {
+        await page.goto(`${BASE}/daftar`)
+        await page.waitFor('(() => { const el = document.querySelector("input[name=nama]"); return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps")) })()', 15_000)
+        await page.eval(
+          `(() => { const f = window.fetch; window.__posts = []; window.fetch = async (u, i) => { const r = await f(u, i); if (i && i.method === 'POST') { let j = null; try { j = await r.clone().json() } catch {} window.__posts.push({ body: JSON.parse(i.body), status: r.status, json: j }) } return r }; return true })()`,
+        )
+        page.clearRequests()
+        await page.fill('input[name=nama]', nama)
+        await page.fill('input[name=email]', email)
+        await page.fill('input[name=institusi]', 'Universitas Jebakan E2E')
+        const hpField = await page.eval('!!document.querySelector("input[name=isian_q7x2k]")')
+        if (honeypot) await page.fill('input[name=isian_q7x2k]', honeypot)
+        await page.eval('(() => { const c = document.querySelector("input[name=persetujuan]"); if (c && !c.checked) c.click(); return true })()')
+        await page.clickButton('Kirim pendaftaran')
+        const success = await page.waitFor('/Pendaftaran diterima/.test(document.body.innerText)', 15_000)
+        await sleep(300)
+        const posts = page.requests().filter((q) => q.method === 'POST' && new URL(q.url).pathname === '/api/public/registrations')
+        const sent = JSON.parse(await page.eval('JSON.stringify(window.__posts || [])'))
+        return { success, posts, sent, hpField }
+      } finally {
+        await page.cdp('Network.setExtraHTTPHeaders', { headers: {} }).catch(() => {})
+      }
+    }
+    const regCount = async () => Number((await conn.query('SELECT COUNT(*) AS n FROM registrations'))[0][0].n)
+    const memberCount = async (email) => Number((await conn.query('SELECT COUNT(*) AS n FROM members WHERE email = ?', [email]))[0][0].n)
+
+    const HP = `Jl. Jebakan ${tag} No. 1`
+    const hpNama = `Pengisi Jebakan ${tag}`
+    const hpEmail = `jebakan-${tag}@e2e-test.example`
+    const regBefore = await regCount()
+    const logBefore = (server?.logText?.() ?? '').length
+    const h = await submitForm({ nama: hpNama, email: hpEmail, honeypot: HP })
+    const regAfter = await regCount()
+    const hpMembers = await memberCount(hpEmail)
+    record(
+      S,
+      DB_FLOWS.i[2],
+      h.hpField && h.success && h.posts.length === 1 && h.posts[0].status === 200 && h.sent.length === 1 && h.sent[0].body?.alamat_web === HP && h.sent[0].json?.ok === true && regAfter === regBefore && hpMembers === 0,
+      `kolom ada=${h.hpField}; POST ${h.posts.length}x ${h.posts.map((q) => q.status).join(',')}; alamat_web terkirim=${h.sent[0]?.body?.alamat_web === HP}; jawaban ok=${h.sent[0]?.json?.ok}; registrations ${regBefore} -> ${regAfter}; members email=${hpMembers}`,
+    )
+    // Log ditulis sebelum jawaban (yang ditunda ±400 ms); beri waktu stdout tersalur.
+    let newLog = ''
+    for (let k = 0; k < 15; k++) {
+      newLog = (server?.logText?.() ?? '').slice(logBefore)
+      if (/registrations tolak: kolom jebakan \(honeypot\) terisi/.test(newLog)) break
+      await sleep(200)
+    }
+    const logged = /registrations tolak: kolom jebakan \(honeypot\) terisi/.test(newLog)
+    const leaked = [hpNama, hpEmail, HP, tag].filter((v) => newLog.includes(v))
+    record(S, DB_FLOWS.i[3], logged && leaked.length === 0, `tercatat=${logged}; data pribadi di log=${leaked.length}`)
+
+    const nNama = `Pengisi Normal ${tag}`
+    const nEmail = `normal-${tag}@e2e-test.example`
+    const n = await submitForm({ nama: nNama, email: nEmail, honeypot: '' })
+    const [rows] = await conn.query(
+      "SELECT r.id FROM registrations r JOIN members m ON m.id = r.anggota_id WHERE m.email = ? AND r.status = 'Pending' AND m.status = 'Pending'",
+      [nEmail],
+    )
+    const regFinal = await regCount()
+    record(
+      S,
+      DB_FLOWS.i[4],
+      n.success && n.posts.length === 1 && n.posts[0].status === 200 && n.sent[0]?.body?.alamat_web === '' && n.sent[0]?.json?.ok === true && rows.length === 1 && regFinal === regAfter + 1,
+      `POST ${n.posts.length}x ${n.posts.map((q) => q.status).join(',')}; alamat_web kosong=${n.sent[0]?.body?.alamat_web === ''}; baris Pending=${rows.length}; registrations ${regAfter} -> ${regFinal}`,
     )
   }
 

@@ -6,14 +6,16 @@ import { clientIp } from '../http.ts'
 import { exportMembers, MEMBER_STATUSES } from '../members.ts'
 import { todayWIB } from '../rules.ts'
 import { exportParticipants } from '../webinar_registrations.ts'
-import { PARTICIPANT_CSV_HEADER, toCsv } from './csv.ts'
+import { MEMBER_CSV_HEADER, PARTICIPANT_CSV_HEADER, toCsv } from './csv.ts'
 import { formatDateTime, MEMBER_STATUS_LABEL } from './format.ts'
 import { parseEnum, parseIdParam, parseQuery, parseYesNo } from './schemas.ts'
 
 /**
  * GET /api/admin/members/export?status=&tampil=ya|tidak&q= — CSV anggota (semua admin).
- * Kolom: nama, institusi, status, tahun_daftar. TANPA email, Member ID, atau nomor keanggotaan lama.
- * Sel dinetralkan dari CSV/formula injection (lib/admin/csv.ts). Ekspor dicatat di audit_log.
+ * Kolom (MEMBER_CSV_HEADER): nama, institusi, email, status, tahun. Email ikut sejak R14 (keputusan pemilik proyek,
+ * seragam dengan ekspor peserta). TANPA Member ID dan nomor keanggotaan lama.
+ * SEMUA sel (termasuk email) dinetralkan dari CSV/formula injection (lib/admin/csv.ts). Ekspor dicatat di audit_log
+ * (jumlah baris saja, tanpa isi data).
  */
 export async function membersExportGet(req: Request): Promise<Response> {
   try {
@@ -30,8 +32,8 @@ export async function membersExportGet(req: Request): Promise<Response> {
     const res = await exportMembers(filter, { adminId: auth.session.adminId, ip: ip === 'unknown' ? null : ip })
     if (!res.ok) return res.code === 'unavailable' ? ADMIN_ERR.unavailable() : ADMIN_ERR.server()
     const csv = toCsv(
-      ['nama', 'institusi', 'status', 'tahun_daftar'],
-      res.items.map((m) => [m.nama, m.institusi, MEMBER_STATUS_LABEL[m.status] ?? m.status, m.tahun_daftar]),
+      MEMBER_CSV_HEADER,
+      res.items.map((m) => [m.nama, m.institusi, m.email, MEMBER_STATUS_LABEL[m.status] ?? m.status, m.tahun_daftar]),
     )
     const filename = `anggota-inapr-${todayWIB()}.csv`
     return new Response(csv, {

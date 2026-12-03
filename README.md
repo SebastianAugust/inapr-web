@@ -79,8 +79,8 @@ npm run admin:create              # superadmin pertama (prompt tersembunyi)
 npm run build                     # build landing + next build
 npm start                         # http://localhost:3000, panel: /admin/login
 ```
-Pengembangan: `npm run build:landing` sekali, lalu `npm run dev`. Catatan: `next dev` (karena `experimental.agentFeedback`)
-dapat menambahkan blok ke `AGENTS.md`; jangan commit blok itu tanpa keputusan tim.
+Pengembangan: `npm run build:landing` sekali, lalu `npm run dev`. (`experimental.agentFeedback` dihapus di R14; `next dev`
+tetap boleh memperbarui blok `nextjs-agent-rules` di `AGENTS.md` bawaan Next.)
 
 ## Skrip npm
 

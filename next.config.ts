@@ -41,11 +41,13 @@ const securityHeaders = [
     value: "camera=(), microphone=(), geolocation=()",
   },
   { key: "Content-Security-Policy-Report-Only", value: csp },
+  // HSTS (R14): mulai 1 minggu, TANPA includeSubDomains dan TANPA preload. Naikkan bertahap
+  // (1 minggu -> 1 bulan -> 6 bulan) setelah HTTPS stabil di semua subdomain; lihat docs/LAUNCH-CHECKLIST.md (S-03).
   ...(isProd
     ? [
         {
           key: "Strict-Transport-Security",
-          value: "max-age=63072000; includeSubDomains",
+          value: "max-age=604800",
         },
       ]
     : []),
@@ -72,9 +74,6 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Source map browser tidak diterbitkan di produksi (default Next; ditulis eksplisit agar tidak diaktifkan tak sengaja).
   productionBrowserSourceMaps: false,
-  experimental: {
-    agentFeedback: true,
-  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

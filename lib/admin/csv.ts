@@ -28,5 +28,11 @@ export function toCsv(header: readonly string[], rows: readonly (readonly CsvVal
   return `﻿${lines.join('\r\n')}\r\n`
 }
 
+/**
+ * Kolom ekspor anggota (urutan tetap; /api/admin/members/export). R14, keputusan pemilik proyek: email ikut diekspor
+ * (seragam dengan ekspor peserta). TANPA member_id dan nomor_keanggotaan_lama.
+ */
+export const MEMBER_CSV_HEADER = ['nama', 'institusi', 'email', 'status', 'tahun'] as const
+
 /** Kolom ekspor peserta kegiatan (urutan tetap; /api/admin/participants/export). */
 export const PARTICIPANT_CSV_HEADER = ['nama', 'email', 'institusi', 'status_kehadiran', 'terdaftar'] as const

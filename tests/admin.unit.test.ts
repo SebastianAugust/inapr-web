@@ -16,7 +16,7 @@ import {
   removesLastSuperadmin,
   type OwnPasswordDeps,
 } from '../lib/admin/accounts-core.ts'
-import { csvSafeCell, toCsv } from '../lib/admin/csv.ts'
+import { csvSafeCell, MEMBER_CSV_HEADER, toCsv } from '../lib/admin/csv.ts'
 import {
   approveRegistrationFlow,
   createMemberFlow,
@@ -415,19 +415,37 @@ describe('CSV-injection', () => {
     assert.equal(csvSafeCell(-5), '-5')
     assert.equal(csvSafeCell(null), '')
   })
-  test('toCsv: BOM, header, CRLF', () => {
-    const csv = toCsv(['nama', 'institusi', 'status', 'tahun_daftar'], [['=Budi', null, 'Aktif', 2026]])
-    assert.ok(csv.startsWith('﻿nama,institusi,status,tahun_daftar\r\n'))
-    assert.ok(csv.endsWith("'=Budi,,Aktif,2026\r\n"))
-    assert.ok(!/nomor_keanggotaan_lama|email|member_id/.test(csv))
+  test('toCsv: BOM, header anggota (R14: dengan email), CRLF, rumus dinetralkan di SEMUA sel termasuk email', () => {
+    const csv = toCsv(MEMBER_CSV_HEADER, [
+      ['=Budi', null, 'budi@contoh.test', 'Aktif', 2026],
+      ['Ani', 'Univ', '=HYPERLINK("http://jahat.example")@x.test', 'Aktif', 2025],
+      ['Cici', 'Univ', '@cici@contoh.test', 'Menunggu', null],
+      ['Dodi', 'Univ', '+62@contoh.test', 'Aktif', 2024],
+      ['Eko', 'Univ', '-x@contoh.test', 'Aktif', 2024],
+      ['Fani', 'Univ', '\tfani@contoh.test', 'Aktif', 2024],
+    ])
+    const lines = csv.replace(/^﻿/, '').split('\r\n')
+    assert.ok(csv.startsWith('﻿nama,institusi,email,status,tahun\r\n'))
+    assert.equal(lines[1], "'=Budi,,budi@contoh.test,Aktif,2026")
+    assert.equal(lines[2], `Ani,Univ,"'=HYPERLINK(""http://jahat.example"")@x.test",Aktif,2025`)
+    assert.equal(lines[3], "Cici,Univ,'@cici@contoh.test,Menunggu,")
+    assert.equal(lines[4], "Dodi,Univ,'+62@contoh.test,Aktif,2024")
+    assert.equal(lines[5], "Eko,Univ,'-x@contoh.test,Aktif,2024")
+    assert.equal(lines[6], "Fani,Univ,'\tfani@contoh.test,Aktif,2024")
+    assert.ok(!/nomor_keanggotaan_lama|member_id/.test(csv))
   })
-  test('rute ekspor tidak memuat kolom privat', () => {
+  test('rute ekspor anggota: header MEMBER_CSV_HEADER, tanpa kolom member_id / nomor lama; tetap requireAdminApi + audit', () => {
+    assert.deepEqual([...MEMBER_CSV_HEADER], ['nama', 'institusi', 'email', 'status', 'tahun'])
     const src = readFileSync(path.join(ROOT, 'lib', 'admin', 'export-route.ts'), 'utf8')
-    const header = /toCsv\(\s*\[([^\]]*)\]/.exec(src)?.[1] ?? ''
-    assert.equal(header.replace(/\s/g, ''), "'nama','institusi','status','tahun_daftar'")
-    const exportSql = readFileSync(path.join(ROOT, 'lib', 'members.ts'), 'utf8')
-    const sel = /SELECT nama, institusi, status, tahun_daftar FROM members/.test(exportSql)
-    assert.ok(sel, 'exportMembers hanya memilih 4 kolom')
+    const route = src.slice(src.indexOf('export async function membersExportGet'), src.indexOf('export async function participantsExportGet'))
+    assert.match(route, /toCsv\(\s*MEMBER_CSV_HEADER,/)
+    assert.match(route, /const auth = await requireAdminApi\(req\)\s*\n\s*if \(!auth\.ok\) return auth\.response/)
+    assert.doesNotMatch(route, /member_id|nomor_keanggotaan_lama/)
+    const members = readFileSync(path.join(ROOT, 'lib', 'members.ts'), 'utf8')
+    const fn = members.slice(members.indexOf('export async function exportMembers'))
+    assert.match(fn, /SELECT nama, institusi, email, status, tahun_daftar FROM members /, 'exportMembers hanya memilih 5 kolom')
+    // Audit: jumlah baris saja, tanpa isi data.
+    assert.match(fn, /writeAudit\(db, actor, \{ aksi: 'member\.export', entitas: 'members', detail: `csv \$\{items\.length\} baris` \}\)/)
   })
 })
 

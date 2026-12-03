@@ -36,7 +36,7 @@ Path lain di bawah `/api/public` (termasuk `/api/public` sendiri) → `404 {"ok"
   item yang melanggar aturan wajib kontrak dibuang, URL non-`http(s)` menjadi `null`, teks dirapikan & dipotong ke batas kontrak.
   Tidak pernah dikirim: email, member_id, nomor_keanggotaan_lama, status, terbit, daftar/jumlah peserta, id internal anggota/arsip.
 - DB tidak terjangkau / belum dikonfigurasi → `503 {"ok":false,"error":"layanan sedang tidak tersedia"}` + `Retry-After: 60`
-  (landing: GET → data lokal; POST → "Pendaftaran online belum aktif", data tidak terkirim). Galat DB lain → `500` generik.
+  (landing: GET → data lokal; POST → "Pengiriman gagal, coba lagi", data tidak tersimpan; lihat "Tampilan di landing"). Galat DB lain → `500` generik.
 
 ### POST
 
@@ -59,12 +59,33 @@ Urutan pemeriksaan: (kegiatan: pola id → 404) → asal (403) → rate limit IP
   jawaban identik, tidak ada baris kedua. Waktu respons sukses/duplikat/honeypot disamakan ke ±400–500 ms.
 - Kegiatan: tidak ada → `404`; tidak terbit atau `pendaftaran_dibuka` false → `400 {"ok":false,"error":"pendaftaran ditutup"}`.
 - Semua respons POST dan semua galat `Cache-Control: no-store`.
+- Log server (R11): setiap tolakan/pengabaian dicatat satu baris `[api] <registrations|activity-register> tolak: <alasan>` (asal 403, rate limit,
+  badan tidak valid, validasi + pesan field, `kolom jebakan (honeypot) terisi; dijawab 200 tanpa menyimpan`, email sudah terdaftar, DB 503),
+  tanpa badan, nama, email, atau IP.
+
+### Tampilan di landing (kode status → pesan formulir)
+
+Sumber: `landing/src/lib/submit-core.ts` (`interpretResponse`, `postJsonTo`) dan `landing/src/components/form/RegistrationForm.tsx`
+(salinan inapr-frontend, diperiksa R13). Sukses **hanya** bila 2xx **dan** badan `{"ok":true}`.
+
+| Respons server | Tampilan di landing |
+| --- | --- |
+| `200`/`201` + `{"ok":true}` (termasuk honeypot terisi dan email duplikat) | "Pendaftaran diterima…" |
+| `400`/`422` + `{"ok":false,"error":"…"}` | "Server menolak data: {error}" (≤ 200 karakter, sebagai teks) |
+| `409` + JSON | "Data ini sudah pernah didaftarkan" (server tidak memakai 409) |
+| `429` | "Terlalu banyak percobaan…" |
+| `403`, `413`, `415`, `500`, `503` **berbadan JSON** | "Pengiriman gagal — data belum tersimpan, coba lagi beberapa saat lagi" |
+| `404`, `405`, `502`, `504`, status apa pun **tanpa** badan JSON (mis. HTML/gateway), `2xx` tanpa `ok:true`, jaringan putus, timeout 8 dtk, API tidak ada | "Pendaftaran online belum aktif" + tautan Kontak (data tidak terkirim) |
+
+Kolom jebakan: landing **selalu** mengirim `alamat_web` (input DOM-nya bernama netral `isian_q7x2k`, tanpa label) dan tidak memutuskan apa pun
+di klien; server yang menolak diam-diam (baris di atas). GET yang gagal (`503`/`500`/HTML/timeout) → data lokal / "belum ada" (`landing/src/data/api.ts`).
 
 ### Asal permintaan (CSRF)
 
 Diterima bila `Sec-Fetch-Site` ∈ {`same-origin`, `none`} ATAU `Origin` sama dengan salah satu `APP_ORIGIN` (boleh beberapa, dipisah koma)
 atau dengan header `Host`. Selain itu (termasuk tanpa kedua header, atau `Origin: null`) → `403`. Peramban modern selalu mengirim `Origin`
-pada POST `fetch`, jadi formulir landing lolos. Landing menampilkan `403` sebagai "belum aktif"; itu wajar karena hanya terjadi untuk permintaan yang bukan dari situs sendiri.
+pada POST `fetch`, jadi formulir landing lolos. Landing menampilkan `403` (JSON) sebagai "Pengiriman gagal, coba lagi"; dalam praktik hanya terjadi untuk permintaan yang bukan dari situs sendiri
+atau bila `APP_ORIGIN` salah konfigurasi (lihat log `[api] … tolak: asal tidak diizinkan (403)`).
 
 ## Rate limit
 
@@ -139,14 +160,17 @@ curl -i -X POST http://localhost:3000/api/public/activities/1/register \
 
 ## Deviasi dari KONTRAK-DATA.md
 
-`landing/docs/KONTRAK-DATA.md` tidak diubah di repo ini (salinan); usulkan perubahan berikut ke sumbernya (inapr-frontend):
+`landing/docs/KONTRAK-DATA.md` tidak diubah di repo ini (salinan). Sejak R12 sumbernya (inapr-frontend) sudah memuat butir 1, 2, 4, 5, 8
+(tabel "Kenyataan server (web)"); butir lain tetap berlaku sebagai catatan:
 
 1. Field opsional yang di kontrak bertipe `string` (bukan `string | null`) **dihilangkan** bila kosong, bukan `null`:
    kegiatan `jenis`, `tanggal`, `tanggal_selesai`; berita `ringkasan`. Landing sudah menangani field yang absen.
-2. DB tidak tersedia → `503` (+ `Retry-After`), bukan `500`. Landing: GET jatuh ke data lokal; POST "belum aktif" (data tidak terkirim; jujur).
+2. DB tidak tersedia → `503` (+ `Retry-After`), bukan `500`. Landing: GET jatuh ke data lokal; POST (503 JSON) "Pengiriman gagal, coba lagi"
+   (data tidak tersimpan; jujur). "Belum aktif" hanya untuk respons non-JSON / 404 / 405 / 502 / 504 / timeout / API tidak ada.
 3. `403` dipakai untuk permintaan lintas-situs / tanpa `Origin` (kontrak menyarankan tidak memakai 403 untuk penolakan yang ingin dijelaskan;
    ini bukan kasus pengguna landing).
-4. Honeypot server: server juga menerima `alamat_web`; bila terisi → `200 {"ok":true}` tanpa menyimpan (kontrak: honeypot hanya di klien).
+4. Honeypot ditangani server: `alamat_web` terisi → `200 {"ok":true}` tanpa menyimpan + log alasan. Sejak R12 landing selalu mengirim field ini
+   dan tidak lagi "pura-pura sukses" di klien (dulu: autofill bisa mengisi kolom "Alamat web" sehingga pendaftaran hilang diam-diam; R11).
 5. `tahun_daftar` harus number JSON; string angka (`"2026"`) ditolak `400`. Tahun berjalan dihitung menurut WIB (UTC+7).
 6. Tambahan: `HEAD`/`OPTIONS`, `404` JSON untuk path tak dikenal, `Retry-After` pada 429/503, `Cache-Control` detail lebih pendek (`s-maxage=60`).
 7. Detail publikasi tidak diekspos (kontrak tidak memintanya).
