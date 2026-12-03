@@ -97,38 +97,72 @@ function tooMany(r: Extract<LimitResult, { ok: false }>): Response {
 
 type Prelude = { ok: true; body: Record<string, unknown>; ip: string } | { ok: false; res: Response }
 
+/**
+ * Alasan internal tolakan/pengabaian POST ke log server (R11), agar "pendaftaran tidak masuk" bisa dilacak.
+ * HANYA kode alasan + nama field dari pesan validasi; tanpa isi badan, email, nama, atau IP.
+ * Klien tetap menerima jawaban yang sama seperti sebelumnya (duplikat/honeypot tetap 200 generik).
+ */
+function reject(label: string, reason: string): void {
+  log(label, `tolak: ${reason}`)
+}
+
 /** Langkah bersama POST: asal (403) -> rate limit IP (429) -> badan JSON (415/413/400). */
-async function prelude(req: Request): Promise<Prelude> {
-  if (!isAllowedOrigin(req)) return { ok: false, res: error(403, 'asal permintaan tidak diizinkan') }
+async function prelude(req: Request, label: string): Promise<Prelude> {
+  if (!isAllowedOrigin(req)) {
+    reject(label, 'asal tidak diizinkan (403)')
+    return { ok: false, res: error(403, 'asal permintaan tidak diizinkan') }
+  }
   const ip = clientIp(req)
   const lim = limitIp(ip)
-  if (!lim.ok) return { ok: false, res: tooMany(lim) }
+  if (!lim.ok) {
+    reject(label, 'rate limit IP (429)')
+    return { ok: false, res: tooMany(lim) }
+  }
   const body = await readJsonBody(req)
-  if (!body.ok) return { ok: false, res: error(body.status, body.error) }
+  if (!body.ok) {
+    reject(label, `badan tidak valid (${body.status})`)
+    return { ok: false, res: error(body.status, body.error) }
+  }
   return { ok: true, body: body.value, ip }
 }
 
 /** POST /api/public/registrations */
 export async function postRegistration(req: Request): Promise<Response> {
   const started = Date.now()
-  const pre = await prelude(req)
+  const L = 'registrations'
+  const pre = await prelude(req, L)
   if (!pre.ok) return pre.res
   if (isHoneypotFilled(pre.body)) {
+    reject(L, 'kolom jebakan (honeypot) terisi; dijawab 200 tanpa menyimpan')
     await padResponseTime(started)
     return json(OK_BODY)
   }
   const v = validateRegistration(pre.body)
-  if (!v.ok) return error(400, v.error)
+  if (!v.ok) {
+    reject(L, `validasi (400): ${v.error}`)
+    return error(400, v.error)
+  }
   const lim = limitEmail('registration', v.data.email)
-  if (!lim.ok) return tooMany(lim)
+  if (!lim.ok) {
+    reject(L, 'rate limit email (429)')
+    return tooMany(lim)
+  }
 
   const r = await submitRegistration({ ...v.data, persetujuan_privasi: true })
   if (!r.ok) {
-    if (r.code === 'invalid') return error(400, 'data tidak valid')
-    if (r.code === 'unavailable') return ERR.unavailable()
-    log('registrations', `gagal: ${r.code}`)
+    if (r.code === 'invalid') {
+      reject(L, 'data tidak valid di lapisan DB (400)')
+      return error(400, 'data tidak valid')
+    }
+    if (r.code === 'unavailable') {
+      reject(L, 'database tidak tersedia (503)')
+      return ERR.unavailable()
+    }
+    log(L, `gagal: ${r.code}`)
     return ERR.server()
   }
+  // Email sudah ada (anggota/pendaftar lama): TIDAK disimpan, jawaban identik ke klien (anti-enumerasi). Catat di log.
+  if (r.duplicate) reject(L, 'email sudah terdaftar; dijawab 200 tanpa menyimpan')
   // Baru maupun duplikat: jawaban identik, waktu respons disamakan.
   await padResponseTime(started)
   return json(OK_BODY)
@@ -138,16 +172,24 @@ export async function postRegistration(req: Request): Promise<Response> {
 export async function postActivityRegistration(req: Request, id: unknown): Promise<Response> {
   const started = Date.now()
   if (!isPublicId(id)) return ERR.notFound()
-  const pre = await prelude(req)
+  const L = 'activity-register'
+  const pre = await prelude(req, L)
   if (!pre.ok) return pre.res
   if (isHoneypotFilled(pre.body)) {
+    reject(L, 'kolom jebakan (honeypot) terisi; dijawab 200 tanpa menyimpan')
     await padResponseTime(started)
     return json(OK_BODY)
   }
   const v = validateParticipant(pre.body)
-  if (!v.ok) return error(400, v.error)
+  if (!v.ok) {
+    reject(L, `validasi (400): ${v.error}`)
+    return error(400, v.error)
+  }
   const lim = limitEmail('activity', v.data.email)
-  if (!lim.ok) return tooMany(lim)
+  if (!lim.ok) {
+    reject(L, 'rate limit email (429)')
+    return tooMany(lim)
+  }
 
   const r = await registerForActivity(id, {
     nama: v.data.nama,

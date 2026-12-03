@@ -100,9 +100,15 @@ Bila perlu: pindah ke tabel MySQL/Redis, tambah Turnstile/captcha.
   Hasil gagal TIDAK di-cache (fungsi melempar). Detail yang tidak ada (`null`) ikut di-cache singkat (id/slug sudah lolos pola).
 - Tag: `public:members`, `public:archives`, `public:activities`, `public:news`, `public:publications`. Admin (R7/R8) sebaiknya memanggil
   `updateTag('<tag>')` (Server Action) atau `revalidateTag('<tag>', 'max')` (route handler) setelah mengubah data agar perubahan cepat tampil.
-- Header CDN/proxy: daftar `Cache-Control: public, s-maxage=300, stale-while-revalidate=3600` (kontrak); detail
-  `public, s-maxage=60, stale-while-revalidate=300` (status pendaftaran bisa berubah); galat & POST `no-store`.
+- Header: daftar `Cache-Control: public, max-age=0, must-revalidate, s-maxage=300`; detail
+  `public, max-age=0, must-revalidate, s-maxage=60`; galat & POST `no-store`.
   `next.config.ts` memberi `no-store` ke `/api/*` lain, tetapi tidak menimpa `/api/public/*`.
+- **Seberapa cepat perubahan admin tampil:** cache server Next diinvalidasi seketika (`updateTag`), browser selalu memvalidasi ulang,
+  jadi tanpa CDN perubahan langsung tampil. Bila ada CDN/proxy yang menghormati `s-maxage`, data publik bisa **tertunda sampai
+  5 menit** (detail 1 menit) kecuali CDN di-purge bersamaan dengan revalidasi (lihat `node_modules/next/dist/docs/01-app/02-guides/cdn-caching.md`).
+- `stale-while-revalidate` sengaja TIDAK dipakai (R10): browser juga menerapkannya. Dengan nilai kontrak lama (`swr=3600`, tanpa `max-age`),
+  Chrome menyajikan daftar lama dari cache disknya (terbukti di e2e: respons pertama `fromDiskCache`, data baru baru datang di latar),
+  sehingga anggota yang baru disetujui tidak tampil di `/anggota` sampai ±1 jam.
 - Saat DB mati, Next mencetak galat `PublicDataError` (dengan stack, tanpa data pribadi) per permintaan GET yang gagal; ini perilaku `use cache`.
 
 ## Contoh curl
@@ -144,3 +150,5 @@ curl -i -X POST http://localhost:3000/api/public/activities/1/register \
 5. `tahun_daftar` harus number JSON; string angka (`"2026"`) ditolak `400`. Tahun berjalan dihitung menurut WIB (UTC+7).
 6. Tambahan: `HEAD`/`OPTIONS`, `404` JSON untuk path tak dikenal, `Retry-After` pada 429/503, `Cache-Control` detail lebih pendek (`s-maxage=60`).
 7. Detail publikasi tidak diekspos (kontrak tidak memintanya).
+8. `Cache-Control` (R10): `public, max-age=0, must-revalidate, s-maxage=300` (daftar), bukan `public, s-maxage=300, stale-while-revalidate=3600`.
+   Alasan: `stale-while-revalidate` juga berlaku di browser, sehingga perubahan admin baru tampil sampai ±1 jam kemudian. Perbarui KONTRAK-DATA.md di inapr-frontend.

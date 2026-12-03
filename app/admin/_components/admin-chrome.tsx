@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useState, type KeyboardEvent } from 'react'
 import { isNavActive } from '@/lib/admin/nav'
 import { LogoutButton } from '../logout-button'
+import { ThemeToggle } from '../theme-toggle'
 
 export type ChromeItem = { href: string; label: string; ready: boolean }
 export type ChromeUser = { nama: string; peranLabel: string }
@@ -44,6 +45,7 @@ export function AdminChrome({ items, user }: { items: ChromeItem[]; user: Chrome
         <Link href="/admin" className="adm-topbar-brand">
           INAPR · Admin
         </Link>
+        <ThemeToggle />
         {user ? (
           <div className="adm-user">
             <span className="adm-user-name">{user.nama}</span>

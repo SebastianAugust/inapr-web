@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import { navFor, roleLabel } from '@/lib/admin/nav'
 import { getAdminSession } from '@/lib/auth/dal'
 import { AdminChrome } from '../_components/admin-chrome'
+import { ThemeToggle } from '../theme-toggle'
 
 /**
  * Kerangka panel admin: tautan lewati-ke-konten, topbar (nama, peran, Keluar), sidebar per peran, <main>.
@@ -39,6 +40,7 @@ function ChromeFallback() {
     <>
       <header className="adm-topbar">
         <span className="adm-topbar-brand">INAPR · Admin</span>
+        <ThemeToggle />
       </header>
       <nav id="adm-sidebar" className="adm-sidebar adm-nav" aria-label="Navigasi admin" aria-busy="true" />
     </>

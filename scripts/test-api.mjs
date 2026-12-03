@@ -181,7 +181,7 @@ async function main() {
       const okShape = r.status === 200 && isJson(r) && Array.isArray(items) && Object.keys(r.json).length === 1 && items.length <= MAX_ITEMS[ep]
       const bad = okShape ? items.filter((it) => !CHECK[ep](it)) : []
       record(`GET ${ep}: bentuk sesuai kontrak & bisa dipetakan landing`, okShape && bad.length === 0, okShape ? `${items.length} item, ${bad.length} tidak valid` : `status ${r.status}`)
-      record(`GET ${ep}: Cache-Control daftar`, r.headers.get('cache-control') === 'public, s-maxage=300, stale-while-revalidate=3600', r.headers.get('cache-control') || '')
+      record(`GET ${ep}: Cache-Control daftar`, r.headers.get('cache-control') === 'public, max-age=0, must-revalidate, s-maxage=300', r.headers.get('cache-control') || '')
       const leaked = okShape && items.some((it) => PRIVATE_KEYS.some((k) => k in it))
       const emailLeak = ep === 'members' || ep === 'activities' ? EMAIL_IN_TEXT.test(r.text) : false
       record(`GET ${ep}: tanpa data privat`, okShape && !leaked && !emailLeak, leaked ? 'kunci privat' : emailLeak ? 'alamat email di respons' : '')

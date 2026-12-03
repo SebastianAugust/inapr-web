@@ -54,7 +54,16 @@ export async function launch(browserPath) {
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : ev.data.toString())
     if (msg.method === 'Network.requestWillBeSent' && msg.params?.request?.url) {
-      if (requests.length < 5000) requests.push({ url: msg.params.request.url, method: msg.params.request.method })
+      if (requests.length < 5000) requests.push({ id: msg.params.requestId, url: msg.params.request.url, method: msg.params.request.method })
+      return
+    }
+    // Status + asal respons (cache disk browser atau jaringan), untuk diagnosis data basi.
+    if (msg.method === 'Network.responseReceived' && msg.params?.response) {
+      const r = requests.find((q) => q.id === msg.params.requestId && q.status === undefined)
+      if (r) {
+        r.status = msg.params.response.status
+        r.fromCache = Boolean(msg.params.response.fromDiskCache || msg.params.response.fromPrefetchCache)
+      }
       return
     }
     if (msg.id && pending.has(msg.id)) {
@@ -64,10 +73,19 @@ export async function launch(browserPath) {
       else resolve(msg.result)
     }
   })
+  // Setiap perintah CDP punya batas waktu, agar tes tidak bisa menunggu selamanya bila browser tidak menjawab.
+  const SEND_TIMEOUT_MS = 20_000
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       const msgId = ++id
-      pending.set(msgId, { resolve, reject })
+      const timer = setTimeout(() => {
+        pending.delete(msgId)
+        reject(new Error(`CDP ${method}: batas waktu ${SEND_TIMEOUT_MS} ms`))
+      }, SEND_TIMEOUT_MS)
+      pending.set(msgId, {
+        resolve: (v) => (clearTimeout(timer), resolve(v)),
+        reject: (e) => (clearTimeout(timer), reject(e)),
+      })
       ws.send(JSON.stringify({ id: msgId, method, params, ...(sessionId ? { sessionId } : {}) }))
     })
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
@@ -76,6 +94,8 @@ export async function launch(browserPath) {
   await send('Runtime.enable', {}, sessionId)
   await send('Network.enable', {}, sessionId)
   const page = {
+    /** Perintah CDP mentah untuk sesi halaman ini (mis. Emulation.setEmulatedMedia). */
+    cdp: (method, params = {}) => send(method, params, sessionId),
     /** Permintaan jaringan sejak awal / sejak clearRequests(). */
     requests: () => [...requests],
     clearRequests: () => {
@@ -105,11 +125,27 @@ export async function launch(browserPath) {
     /** Set checkbox (selector) ke `on` (true/false). */
     check: (selector, on = true) =>
       page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.checked = ${on ? 'true' : 'false'}; return true })()`),
-    /** Klik tombol pertama yang teksnya persis `label`. */
-    clickButton: (label) =>
-      page.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)} && !x.disabled); if (!b) return false; b.click(); return true })()`),
+    /**
+     * Klik tombol pertama yang teksnya persis `label`, SETELAH React meng-hydrate tombol itu.
+     * HTML hasil render server sudah memuat tombol sebelum handler onClick terpasang; klik pada saat itu diabaikan
+     * (penyebab kegagalan acak "Setujui"/"Keluar" di e2e). Tanda hydration: properti `__reactProps$…` di elemen DOM.
+     */
+    clickButton: async (label, timeoutMs = 10_000) => {
+      const find = `[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)} && !x.disabled)`
+      await page.waitFor(`(() => { const b = ${find}; return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')) })()`, timeoutMs)
+      return page.eval(`(() => { const b = ${find}; if (!b) return false; b.click(); return true })()`)
+    },
+    /**
+     * Isi input/select/textarea. Memakai setter `value` bawaan prototipe agar input TERKONTROL React (formulir landing)
+     * ikut menerima perubahan (menulis `el.value` langsung diabaikan pelacak nilai React), lalu memicu input + change.
+     */
     fill: (selector, value) =>
-      page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`),
+      page.eval(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false
+        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)})
+        el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }))
+        return true })()`),
     text: () => page.eval('document.body ? document.body.innerText : ""'),
   }
   const close = async () => {
@@ -120,13 +156,22 @@ export async function launch(browserPath) {
     }
     ws.close()
     await new Promise((r) => setTimeout(r, 500))
+    if (proc.exitCode === null) proc.kill() // sisa proses browser tidak boleh menahan Node
     try {
       rmSync(profile, { recursive: true, force: true })
     } catch {
       // profil sementara dibiarkan bila masih terkunci
     }
   }
-  return { page, close }
+  /** Hentikan paksa (dipakai pengaman batas waktu). */
+  const kill = () => {
+    try {
+      proc.kill()
+    } catch {
+      // sudah berhenti
+    }
+  }
+  return { page, close, kill }
 }
 
 export async function loginViaForm(page, BASE, email, password) {

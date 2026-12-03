@@ -18,6 +18,7 @@
  *   (c) daftar anggota via POST -> admin login -> setujui -> muncul di /api/public/members dan /anggota;
  *   (d) kegiatan dibuka -> daftar peserta -> admin melihat; kegiatan ditutup/tidak terbit ditolak;
  *   (e) berita Draft vs Terbit (seed + ubah lewat formulir admin);
+ *   (g) pendaftaran LEWAT FORMULIR /daftar di browser -> tampil Menunggu di /admin/pendaftaran -> Setujui (R11);
  *   (f) logout mencabut sesi (cookie lama 401, baris sesi terhapus); peran pengurus ditolak dari halaman superadmin.
  * Tanpa MySQL: langkah DB ditandai TIDAK DIJALANKAN (bukan lulus); (a) dan sebagian (b) tetap dijalankan.
  * Server yang dijalankan skrip ini selalu dihentikan di akhir.
@@ -44,8 +45,30 @@ const DB_PORT = Number(process.env.DB_PORT || 3306)
 const TEST_DB = process.env.E2E_DB_NAME || `${process.env.DB_NAME || 'inapr'}_e2e_test`
 
 const results = []
-const record = (section, name, ok, note = '') => results.push({ section, name, status: ok ? 'PASS' : 'FAIL', note })
-const skip = (section, name, note) => results.push({ section, name, status: 'SKIP', note })
+// Progres langsung (bukan hanya ringkasan di akhir) agar tidak pernah "menunggu tanpa output".
+const progress = (msg) => console.log(`[e2e ${new Date().toISOString().slice(11, 19)}] ${msg}`)
+const label = (s) => (s === 'SKIP' ? 'TIDAK DIJALANKAN' : s)
+const push = (r) => {
+  results.push(r)
+  progress(`${label(r.status)}  ${r.section} :: ${r.name}${r.note ? `  (${r.note})` : ''}`)
+}
+const record = (section, name, ok, note = '') => push({ section, name, status: ok ? 'PASS' : 'FAIL', note })
+const skip = (section, name, note) => push({ section, name, status: 'SKIP', note })
+
+// Batas waktu: build (E2E_BUILD_TIMEOUT_MS, bawaan 10 mnt) dan seluruh proses (E2E_TIMEOUT_MS, bawaan 14 mnt).
+const BUILD_TIMEOUT_MS = Number(process.env.E2E_BUILD_TIMEOUT_MS || 10 * 60_000)
+const TOTAL_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MS || 14 * 60_000)
+
+/** Menghentikan proses beserta anak-anaknya (Windows: taskkill /T; lainnya: SIGTERM lalu SIGKILL). */
+function killTree(proc) {
+  if (!proc || proc.exitCode !== null || proc.killed) return
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 15_000 })
+  } else {
+    proc.kill('SIGTERM')
+    setTimeout(() => proc.exitCode === null && proc.kill('SIGKILL'), 3000).unref()
+  }
+}
 
 let ipN = 0
 const IP_PREFIX = `2001:db8:e2e:${randomBytes(2).toString('hex')}`
@@ -92,21 +115,35 @@ async function http(method, p, { body, headers = {}, cookie } = {}) {
 const items = (r) => (Array.isArray(r.json?.items) ? r.json.items : [])
 
 // ---------- 0. DB uji ----------
-const dbSkip = await dbSkipReason()
-const DB_NOTE = dbSkip ? `TIDAK DIJALANKAN: ${dbSkip}` : ''
+let dbSkip = await dbSkipReason()
+let DB_NOTE = dbSkip ? `TIDAK DIJALANKAN: ${dbSkip}` : ''
 let conn = null
 const creds = { superEmail: '', superPw: '', pengurusEmail: '', pengurusPw: '' }
 
 async function prepareDb() {
   const S = '0. DB uji'
+  const steps = ['kosongkan DB uji', 'db:migrate', 'db:seed:dev', 'buat admin uji (superadmin + pengurus)']
   if (dbSkip) {
-    for (const n of ['kosongkan DB uji', 'db:migrate', 'db:seed:dev', 'buat admin uji (superadmin + pengurus)']) skip(S, n, DB_NOTE)
+    for (const n of steps) skip(S, n, DB_NOTE)
     return
   }
-  const root = await connect(dbConfigFromEnv({ database: '' }))
-  await root.query(`DROP DATABASE IF EXISTS \`${TEST_DB}\``)
-  await root.query(`CREATE DATABASE \`${TEST_DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
-  await root.end()
+  let root = null
+  try {
+    root = await connect(dbConfigFromEnv({ database: '' }))
+    await root.query(`DROP DATABASE IF EXISTS \`${TEST_DB}\``)
+    await root.query(`CREATE DATABASE \`${TEST_DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
+  } catch (err) {
+    // Pesan jelas (tanpa rahasia). Langkah DB berikutnya ditandai TIDAK DIJALANKAN; (a) dan (b) tetap jalan.
+    const code = err?.code || 'galat'
+    const hint = /ACCESS_DENIED/.test(code) ? `; user DB butuh hak atas \`${TEST_DB}\` (GRANT oleh root)` : ''
+    record(S, `kosongkan DB uji (${TEST_DB})`, false, `${code}${hint}`)
+    dbSkip = `DB uji gagal disiapkan (${code})`
+    DB_NOTE = `TIDAK DIJALANKAN: ${dbSkip}`
+    for (const n of steps.slice(1)) skip(S, n, DB_NOTE)
+    return
+  } finally {
+    await root?.end().catch(() => root.destroy())
+  }
   record(S, `kosongkan DB uji (${TEST_DB})`, true)
   conn = await connect(dbConfigFromEnv({ database: TEST_DB }))
   const ran = await runMigrations(conn, { log: () => {} })
@@ -134,8 +171,17 @@ async function buildAndStart() {
     skip(S, 'npm run build', 'dilewati (--skip-build); memakai .next yang ada')
   } else {
     const t0 = Date.now()
-    const r = spawnSync('npm run build', { cwd: ROOT, shell: true, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    record(S, 'npm run build', r.status === 0, `${Math.round((Date.now() - t0) / 1000)} dtk`)
+    progress(`npm run build dimulai (batas ${Math.round(BUILD_TIMEOUT_MS / 60_000)} mnt)`)
+    const r = spawnSync('npm run build', {
+      cwd: ROOT,
+      shell: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: BUILD_TIMEOUT_MS,
+    })
+    const timedOut = r.error?.code === 'ETIMEDOUT'
+    record(S, 'npm run build', r.status === 0, `${Math.round((Date.now() - t0) / 1000)} dtk${timedOut ? ', BATAS WAKTU' : ''}`)
     if (r.status !== 0) {
       console.error(String(r.stdout).slice(-3000), String(r.stderr).slice(-3000))
       return false
@@ -149,9 +195,10 @@ async function buildAndStart() {
     record(S, `port ${PORT} bebas`, false, 'port dipakai proses lain; atur E2E_PORT')
     return false
   }
-  const env = { ...process.env, PORT: String(PORT), APP_ORIGIN: BASE }
-  if (!dbSkip) env.DB_NAME = TEST_DB
+  // Server SELALU memakai DB uji (juga bila DB uji gagal disiapkan -> API 503), tidak pernah DB utama.
+  const env = { ...process.env, PORT: String(PORT), APP_ORIGIN: BASE, DB_NAME: TEST_DB }
   const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next')
+  progress(`next start -p ${PORT} dimulai`)
   server = spawn(process.execPath, [nextBin, 'start', '-p', String(PORT)], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
   let log = ''
   server.stdout.on('data', (d) => (log += d))
@@ -293,13 +340,31 @@ const DB_FLOWS = {
     'ubah Draft -> Terbit lewat formulir admin -> muncul di API publik',
     'ubah kembali ke Draft -> hilang dari API publik',
   ],
+  g: [
+    'formulir /daftar di browser -> POST 200 {ok:true} + pesan sukses + baris Pending di DB',
+    'pendaftaran formulir tampil di /admin/pendaftaran (Menunggu)',
+    'buka detail -> Setujui -> Member ID terbit',
+  ],
+  h: [
+    'skrip tema sinkron (/admin-theme.js) ada di HTML sebelum markup admin (login & panel)',
+    'kunjungan pertama dengan OS gelap: /admin/login dan /admin tetap TERANG',
+    'tombol "Tema gelap" (aria-pressed) mengganti ke gelap dan menyimpan pilihan',
+    'muat ulang: tetap gelap sejak elemen admin pertama muncul (tanpa kilatan terang); kembali ke terang',
+  ],
   f: [
     'pengurus ditolak dari halaman superadmin (/admin/akun, /admin/pengaturan-nomor, /admin/audit-log)',
     'login API -> /api/admin/me 200 -> logout 200 -> cookie lama 401, baris sesi terhapus',
     'tombol Keluar di browser -> /admin/login; /admin kembali meminta login',
   ],
 }
-const SECTION = { c: '(c) daftar anggota -> setujui', d: '(d) kegiatan -> peserta', e: '(e) berita Draft vs Terbit', f: '(f) peran, logout, sesi' }
+const SECTION = {
+  c: '(c) daftar anggota -> setujui',
+  d: '(d) kegiatan -> peserta',
+  e: '(e) berita Draft vs Terbit',
+  g: '(g) daftar LEWAT FORMULIR browser -> admin -> setujui',
+  h: '(h) tema admin terang/gelap',
+  f: '(f) peran, logout, sesi',
+}
 
 function cookieFrom(setCookies) {
   for (const c of setCookies) {
@@ -346,8 +411,16 @@ async function dbFlows(page) {
     record(S, DB_FLOWS.c[2], approved && memberId.length > 0)
     const pub = await http('GET', '/api/public/members')
     record(S, DB_FLOWS.c[3], pub.text.includes(nama) && !pub.text.includes(email) && !(memberId && pub.text.includes(memberId)))
+    page.clearRequests()
     await page.goto(`${BASE}/anggota`)
-    record(S, DB_FLOWS.c[4], await page.waitFor(`document.body.innerText.includes(${JSON.stringify(nama)})`, 10_000))
+    const shownC = await page.waitFor(`document.body.innerText.includes(${JSON.stringify(nama)})`, 10_000)
+    const diagC = shownC
+      ? ''
+      : `DIAG api=${page.requests().filter((q) => new URL(q.url).pathname === '/api/public/members').map((q) => `${q.status}${q.fromCache ? ':cache' : ':net'}`).join('+')} ` +
+        `rows=${await page.eval('document.querySelectorAll("table tbody tr, [role=row]").length').catch(() => '?')} ` +
+        `scrollH=${await page.eval('document.body.scrollHeight + "/" + innerHeight').catch(() => '?')} ` +
+        `contoh=${await page.eval('document.body.innerText.includes("Dr. Contoh Satu")').catch(() => '?')}`
+    record(S, DB_FLOWS.c[4], shownC, diagC)
   }
 
   // (d)
@@ -391,6 +464,115 @@ async function dbFlows(page) {
     record(S, DB_FLOWS.e[2], !s2.includes('berita-contoh-draf'))
   }
 
+  // (g) Pendaftaran seperti pengguna: isi formulir landing di browser (bukan POST langsung), lalu panel admin.
+  {
+    const S = SECTION.g
+    const nama = `Pengisi Formulir ${tag}`
+    const email = `formulir-${tag}@e2e-test.example`
+    await page.goto(`${BASE}/daftar`)
+    await page.waitFor('(() => { const el = document.querySelector("input[name=nama]"); return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps")) })()', 15_000)
+    page.clearRequests()
+    await page.fill('input[name=nama]', nama)
+    await page.fill('input[name=email]', email)
+    await page.fill('input[name=institusi]', 'Universitas Formulir E2E')
+    await page.eval('(() => { const c = document.querySelector("input[name=persetujuan]"); if (c && !c.checked) c.click(); return true })()')
+    await page.clickButton('Kirim pendaftaran')
+    const success = await page.waitFor('/Pendaftaran diterima/.test(document.body.innerText)', 15_000)
+    const post = page.requests().find((q) => q.method === 'POST' && new URL(q.url).pathname === '/api/public/registrations')
+    const [rows] = await conn.query(
+      "SELECT r.id FROM registrations r JOIN members m ON m.id = r.anggota_id WHERE m.email = ? AND r.status = 'Pending' AND m.status = 'Pending'",
+      [email],
+    )
+    const regId = rows[0]?.id
+    record(S, DB_FLOWS.g[0], success && post?.status === 200 && !!regId, `POST ${post ? post.status : 'TIDAK TERKIRIM'}; baris ${regId ? 'ada' : 'tidak ada'}`)
+
+    // Sesi admin superadmin dari (c) masih aktif di browser ini.
+    await page.goto(`${BASE}/admin/pendaftaran?status=Pending`)
+    const listed = await page.waitFor(
+      `[...document.querySelectorAll('table.adm-table tbody tr')].some((tr) => tr.innerText.includes(${JSON.stringify(nama)}) && tr.innerText.includes('Menunggu'))`,
+      15_000,
+    )
+    record(S, DB_FLOWS.g[1], listed)
+    let approved = false
+    if (listed) {
+      await page.eval(`[...document.querySelectorAll('table.adm-table tbody tr a')].find((a) => a.textContent.trim() === ${JSON.stringify(nama)})?.click()`)
+      await page.waitFor(`location.pathname === ${JSON.stringify(`/admin/pendaftaran/${regId}`)}`, 15_000)
+      await page.clickButton('Setujui')
+      await page.clickButton('Ya, setujui dan terbitkan Member ID')
+      approved = await page.waitFor('/Member ID terbit: \\S+/.test(document.body.innerText)')
+      const [m] = await conn.query("SELECT COUNT(*) AS n FROM members WHERE email = ? AND status = 'Active' AND member_id IS NOT NULL", [email])
+      approved = approved && Number(m[0]?.n) === 1
+    }
+    record(S, DB_FLOWS.g[2], approved)
+  }
+
+  // (h) Tema admin: default terang walau OS gelap, toggle + ingat pilihan, tanpa kilatan (R11).
+  {
+    const S = SECTION.h
+    const LIGHT_BG = 'rgb(241, 233, 228)'
+    const DARK_BG = 'rgb(37, 0, 1)'
+    const state = () =>
+      page.eval(`JSON.stringify({ t: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.querySelector('.adm')).backgroundColor, first: window.__themeAtFirstAdm ?? null })`).then(JSON.parse)
+    // Struktur anti-kilatan: skrip tema muncul di HTML server sebelum markup .adm.
+    // Skrip tema sinkron (tanpa async/defer) harus berada sebelum markup .adm.
+    const scriptFirst = (t) => {
+      const m = /<script[^>]*src="\/admin-theme\.js"[^>]*>/.exec(t)
+      return !!m && !/\b(async|defer)\b/.test(m[0]) && m.index < t.indexOf('class="adm"')
+    }
+    const htmlLogin = await http('GET', '/admin/login')
+    const lsc = await http('POST', '/api/admin/login', { headers: { origin: BASE }, body: { email: creds.superEmail, password: creds.superPw } })
+    const htmlPanel = await http('GET', '/admin', { cookie: cookieFrom(lsc.headers.getSetCookie?.() ?? []) })
+    record(S, DB_FLOWS.h[0], scriptFirst(htmlLogin.text) && htmlPanel.status === 200 && scriptFirst(htmlPanel.text), `login ${scriptFirst(htmlLogin.text)}; panel ${htmlPanel.status} ${scriptFirst(htmlPanel.text)}`)
+
+    // OS gelap + penyimpanan kosong (kunjungan pertama). Catat tema saat elemen .adm PERTAMA kali ada di DOM.
+    await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] })
+    await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+      source: `new MutationObserver((_, o) => { const el = document.querySelector('.adm'); if (el) { window.__themeAtFirstAdm = document.documentElement.getAttribute('data-theme') || 'tidak ada'; o.disconnect() } }).observe(document, { childList: true, subtree: true })`,
+    })
+    await page.goto(`${BASE}/admin/login`)
+    await page.eval(`(() => { try { localStorage.removeItem('inapr-admin-theme') } catch {} return true })()`)
+    await page.goto(`${BASE}/admin/login`)
+    const osDark = await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches`)
+    const s1 = await state()
+    await page.goto(`${BASE}/admin`)
+    await page.waitFor('[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Tema gelap"))')
+    const s2 = await state()
+    const pressed0 = await page.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Tema gelap'))?.getAttribute('aria-pressed')`)
+    record(
+      S,
+      DB_FLOWS.h[1],
+      osDark && s1.t === 'light' && s1.bg === LIGHT_BG && s1.first === 'light' && s2.t === 'light' && s2.bg === LIGHT_BG && pressed0 === 'false',
+      `OS gelap=${osDark}; login ${s1.t}/${s1.bg}/awal ${s1.first}; panel ${s2.t}/${s2.bg}; aria-pressed=${pressed0}`,
+    )
+
+    // Toggle -> gelap, tersimpan.
+    await page.waitFor(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Tema gelap')); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')) })()`)
+    await page.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Tema gelap')).click()`)
+    await page.waitFor(`document.documentElement.getAttribute('data-theme') === 'dark'`, 5000)
+    const s3 = await state()
+    const pressed1 = await page.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Tema gelap'))?.getAttribute('aria-pressed')`)
+    const stored = await page.eval(`(() => { try { return localStorage.getItem('inapr-admin-theme') } catch { return 'galat' } })()`)
+    record(S, DB_FLOWS.h[2], s3.t === 'dark' && s3.bg === DARK_BG && pressed1 === 'true' && stored === 'dark', `${s3.t}/${s3.bg}; aria-pressed=${pressed1}; tersimpan=${stored}`)
+
+    // Muat ulang (keras): gelap sejak elemen admin pertama ada; login juga gelap. Lalu kembalikan ke terang.
+    await page.goto(`${BASE}/admin`)
+    await page.waitFor('document.querySelector(".adm")')
+    const s4 = await state()
+    await page.goto(`${BASE}/admin/login`)
+    const s5 = await state()
+    await page.goto(`${BASE}/admin`)
+    await page.waitFor(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Tema gelap')); return !!b && b.getAttribute('aria-pressed') === 'true' && Object.keys(b).some((k) => k.startsWith('__reactProps')) })()`)
+    await page.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Tema gelap')).click()`)
+    const back = await page.waitFor(`document.documentElement.getAttribute('data-theme') === 'light' && localStorage.getItem('inapr-admin-theme') === 'light'`, 5000)
+    await page.cdp('Emulation.setEmulatedMedia', { features: [] })
+    record(
+      S,
+      DB_FLOWS.h[3],
+      s4.first === 'dark' && s4.t === 'dark' && s4.bg === DARK_BG && s5.first === 'dark' && s5.bg === DARK_BG && back,
+      `panel awal ${s4.first}/${s4.bg}; login awal ${s5.first}/${s5.bg}; kembali terang=${back}`,
+    )
+  }
+
   // (f)
   {
     const S = SECTION.f
@@ -431,23 +613,44 @@ async function dbFlows(page) {
     // Browser: tombol Keluar.
     await page.goto(`${BASE}/admin`)
     await page.waitFor('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Keluar")')
-    await page.clickButton('Keluar')
+    const startPath = await page.eval('location.pathname').catch(() => '?')
+    const nKeluar = await page.eval('[...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Keluar").length').catch(() => '?')
+    page.clearRequests()
+    const clicked = await page.clickButton('Keluar')
     const atLogin = await page.waitFor('location.pathname === "/admin/login"')
+    const diagF1 = atLogin
+      ? ''
+      : `DIAG start=${startPath} tombol=${nKeluar} klik=${clicked} url=${await page.eval('location.pathname').catch(() => '?')} ` +
+        `req=${page.requests().map((q) => `${q.method} ${new URL(q.url).pathname}`).filter((s) => /\/(api|admin)/.test(s)).slice(0, 8).join(',')} ` +
+        `err="${await page.eval('[...document.querySelectorAll(".adm-error")].map((e) => e.textContent).join("|")').catch(() => '?')}"`
     await page.goto(`${BASE}/admin`)
     const again = await page.waitFor('location.pathname === "/admin/login"')
-    record(S, DB_FLOWS.f[2], atLogin && again)
+    record(S, DB_FLOWS.f[2], atLogin && again, diagF1 + (again ? '' : ` DIAG2 url=${await page.eval('location.pathname').catch(() => '?')}`))
   }
 }
 
 // ---------- main ----------
 let browser = null
+// Pengaman total: bila macet, cetak hasil sejauh ini, hentikan server/browser, keluar dengan kode 2.
+const watchdog = setTimeout(() => {
+  record('harness', `selesai dalam ${Math.round(TOTAL_TIMEOUT_MS / 60_000)} mnt`, false, 'BATAS WAKTU TOTAL; proses dihentikan')
+  killTree(server)
+  browser?.kill?.()
+  printSummary()
+  process.exit(2)
+}, TOTAL_TIMEOUT_MS)
+watchdog.unref()
 try {
+  progress(`mulai (batas total ${Math.round(TOTAL_TIMEOUT_MS / 60_000)} mnt, DB uji ${TEST_DB})`)
   await prepareDb()
   if (await buildAndStart()) {
+    progress('(a) rute situs')
     await siteRoutes()
     const browserPath = findBrowser()
     browser = browserPath ? await launch(browserPath) : null
+    progress('(b) landing + API publik')
     await landingApi(browser?.page ?? null)
+    progress('(c)-(f) alur DB')
     await dbFlows(browser?.page ?? null)
     const log = server?.logText?.() ?? ''
     // Log server tidak boleh memuat data pribadi uji.
@@ -458,30 +661,39 @@ try {
 } catch (err) {
   record('harness', 'e2e berjalan tanpa galat tak terduga', false, err?.code || err?.message || err?.name || 'galat')
 } finally {
-  if (browser) await browser.close().catch(() => {})
+  progress('membersihkan (browser, server, DB uji)')
+  if (browser) await Promise.race([browser.close().catch(() => {}), sleep(10_000)])
   if (server) {
-    server.kill()
+    killTree(server)
     await sleep(500)
   }
   if (conn) {
     if (process.env.E2E_KEEP_DB !== '1') await conn.query(`DROP DATABASE IF EXISTS \`${TEST_DB}\``).catch(() => {})
-    await conn.end().catch(() => {})
+    await conn.end().catch(() => conn.destroy())
   }
 }
 
-let pass = 0
-let fail = 0
-let skipped = 0
-let lastSection = ''
-for (const r of results) {
-  if (r.status === 'PASS') pass++
-  else if (r.status === 'FAIL') fail++
-  else skipped++
-  if (r.section !== lastSection) {
-    console.log(`\n== ${r.section}`)
-    lastSection = r.section
+function printSummary() {
+  let pass = 0
+  let fail = 0
+  let skipped = 0
+  let lastSection = ''
+  for (const r of results) {
+    if (r.status === 'PASS') pass++
+    else if (r.status === 'FAIL') fail++
+    else skipped++
+    if (r.section !== lastSection) {
+      console.log(`\n== ${r.section}`)
+      lastSection = r.section
+    }
+    console.log(`${label(r.status)}  ${r.name}${r.note ? `  (${r.note})` : ''}`)
   }
-  console.log(`${r.status === 'SKIP' ? 'TIDAK DIJALANKAN' : r.status}  ${r.name}${r.note ? `  (${r.note})` : ''}`)
+  console.log(`\nE2E: LULUS ${pass}, GAGAL ${fail}, TIDAK DIJALANKAN ${skipped}`)
+  return fail
 }
-console.log(`\nE2E: LULUS ${pass}, GAGAL ${fail}, TIDAK DIJALANKAN ${skipped}`)
-process.exitCode = fail > 0 ? 1 : 0
+
+clearTimeout(watchdog)
+const failed = printSummary()
+process.exitCode = failed > 0 ? 1 : 0
+// Bila masih ada handle terbuka (soket/proses anak), jangan menggantung: keluar paksa setelah 3 dtk.
+setTimeout(() => process.exit(process.exitCode ?? 0), 3000).unref()

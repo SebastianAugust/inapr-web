@@ -1,0 +1,18 @@
+
+> inapr-website@0.1.0 test:db
+> node --test --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/db.integration.test.ts
+
+ÔûÂ integrasi MySQL
+  Ô£û (a) 20 pembuatan nomor paralel -> 20 nomor unik berurutan
+  Ô£û generator: jenis tidak ada -> galat (tanpa fallback), di luar tx ditolak
+  Ô£û rollback transaksi pemanggil mengembalikan penghitung
+  Ô£û (b) pendaftaran email sama dua kali = satu baris
+  Ô£û (c) approve dua kali (berurutan dan paralel) tidak menerbitkan ID ganda
+  Ô£û (d) getPublicMemberList tidak pernah memuat email/member_id/nomor lama
+  Ô£û pencarian admin: LIKE di-escape
+  Ô£û pendaftaran kegiatan: tertutup, duplikat
+  Ô£û R8 kegiatan: peserta lewat pendaftaran publik muncul di daftar admin; hapus berpeserta/berinvoice ditolak
+  Ô£û R8 berita: slug unik otomatis; hanya Terbit yang publik; isi tersimpan sebagai teks
+  Ô£û R8 invoice: nomor atomik, transisi; Paid kembali hanya superadmin
+  Ô£û R8 pengaturan nomor: penghitung tidak bisa turun; perubahan tercatat di audit log
+Ô£û integrasi MySQL (13.0048ms)

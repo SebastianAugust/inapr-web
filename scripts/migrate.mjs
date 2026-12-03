@@ -51,7 +51,12 @@ export async function connect(cfg) {
     multipleStatements: true,
     connectTimeout: 10_000,
   });
-  await conn.query("SET time_zone = '+00:00'");
+  try {
+    await conn.query("SET time_zone = '+00:00'");
+  } catch (err) {
+    conn.destroy(); // jangan biarkan koneksi terbuka (proses bisa menggantung)
+    throw err;
+  }
   return conn;
 }
 

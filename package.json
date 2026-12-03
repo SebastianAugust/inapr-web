@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/unit.test.ts tests/api.unit.test.ts tests/import-legacy.unit.test.mjs tests/auth.unit.test.ts tests/admin.unit.test.ts tests/admin-content.unit.test.ts tests/db.integration.test.ts",
     "test:unit": "node --test --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/unit.test.ts tests/api.unit.test.ts tests/import-legacy.unit.test.mjs tests/auth.unit.test.ts tests/admin.unit.test.ts tests/admin-content.unit.test.ts",
-    "test:db": "node --test --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/db.integration.test.ts",
+    "test:db": "node --test --test-timeout=120000 --test-force-exit --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/db.integration.test.ts",
     "test:api": "node --env-file-if-exists=.env.local scripts/test-api.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "db:seed:dev": "node scripts/migrate.mjs --seed-dev",

@@ -28,6 +28,7 @@ import {
   type VerifyFn,
 } from '../lib/admin/flows.ts'
 import { safeHttpUrl } from '../lib/admin/format.ts'
+import { ADMIN_THEME_DEFAULT, ADMIN_THEME_KEY, ADMIN_THEME_SCRIPT, ADMIN_THEME_SRC, readStoredTheme } from '../lib/admin/theme.ts'
 import { ADMIN_NAV, isNavActive, navFor, requiredRoleFor } from '../lib/admin/nav.ts'
 import {
   adminCreateSchema,
@@ -549,3 +550,36 @@ function walk(dir: string): string[] {
   }
   return out
 }
+
+describe('tema admin (R11)', () => {
+  // Menjalankan skrip tema dengan <html> & localStorage tiruan.
+  function runScript(storage: { getItem(k: string): string | null }): string | undefined {
+    const attrs: Record<string, string> = {}
+    const documentElement = { setAttribute: (k: string, v: string) => (attrs[k] = v) }
+    new Function('document', 'localStorage', ADMIN_THEME_SCRIPT)({ documentElement }, storage)
+    return attrs['data-theme']
+  }
+
+  test('default TERANG; hanya "dark"/"light" tersimpan yang dipakai; penyimpanan galat -> terang', () => {
+    assert.equal(ADMIN_THEME_DEFAULT, 'light')
+    assert.equal(runScript({ getItem: () => null }), 'light')
+    assert.equal(runScript({ getItem: (k) => (k === ADMIN_THEME_KEY ? 'dark' : null) }), 'dark')
+    assert.equal(runScript({ getItem: () => 'ungu' }), 'light')
+    assert.equal(
+      runScript({
+        getItem: () => {
+          throw new Error('diblokir')
+        },
+      }),
+      'light',
+    )
+    // Di Node tanpa localStorage: terang.
+    assert.equal(readStoredTheme(), 'light')
+  })
+
+  test('public/admin-theme.js = ADMIN_THEME_SCRIPT, tanpa prefers-color-scheme', () => {
+    const file = readFileSync(path.join(ROOT, 'public', ADMIN_THEME_SRC.replace(/^\//, '')), 'utf8')
+    assert.ok(file.includes(ADMIN_THEME_SCRIPT))
+    assert.ok(!/prefers-color-scheme/.test(file + readFileSync(path.join(ROOT, 'app', 'admin', 'admin.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')))
+  })
+})

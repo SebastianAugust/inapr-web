@@ -1,6 +1,8 @@
 /*
  * Gaya area admin (R6). Token warna disalin dari landing/src/styles/tokens.css (palet "Fiery Contrast"),
- * TANPA mengimpor kode landing. Terang/gelap mengikuti preferensi sistem (prefers-color-scheme).
+ * TANPA mengimpor kode landing.
+ * Tema (R11): DEFAULT TERANG; gelap hanya bila admin memilihnya (tombol "Tema gelap", disimpan di localStorage),
+ * diterapkan lewat data-theme di <html> sebelum paint (lib/admin/theme.ts). prefers-color-scheme TIDAK dipakai.
  * Tanpa animasi/transisi.
  */
 .adm {
@@ -28,19 +30,59 @@
   line-height: 1.5;
 }
 
-@media (prefers-color-scheme: dark) {
-  .adm {
-    --adm-bg: #250001;
-    --adm-surface: #310305;
-    --adm-ink: #f3f3f3;
-    --adm-accent: #fcba04;
-    --adm-accent-ink: #250001;
-    --adm-muted: #b8a3a4;
-    --adm-line: #590004;
-    --adm-soft: #3a0407;
-    --adm-field-border: #b8a3a4;
-    --adm-danger: #ffb4a8;
-    color-scheme: dark;
+:root[data-theme='dark'] .adm {
+  --adm-bg: #250001;
+  --adm-surface: #310305;
+  --adm-ink: #f3f3f3;
+  --adm-accent: #fcba04;
+  --adm-accent-ink: #250001;
+  --adm-muted: #b8a3a4;
+  --adm-line: #590004;
+  --adm-soft: #3a0407;
+  --adm-field-border: #b8a3a4;
+  --adm-danger: #ffb4a8;
+  color-scheme: dark;
+}
+
+/*
+ * Latar halaman di luar .adm (overscroll, tepi, dan sebelum .adm diparse) ikut tema admin, bukan prefers-color-scheme
+ * dari globals.css. data-theme hanya disetel skrip area admin (lib/admin/theme.ts), jadi aturan ini tidak memengaruhi
+ * halaman lain yang dimuat penuh.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='light'] body {
+  background: #f1e9e4;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] body {
+  background: #250001;
+}
+
+/* Tombol tema di topbar: target ≥ 44 px di layar sentuh/sempit; keadaan terlihat (aria-pressed), bukan hanya warna. */
+.adm-theme-toggle {
+  gap: 6px;
+}
+
+.adm-theme-toggle[aria-pressed='true'] {
+  border-color: var(--adm-accent);
+}
+
+.adm-theme-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+@media (max-width: 899px), (pointer: coarse) {
+  .adm-theme-toggle {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

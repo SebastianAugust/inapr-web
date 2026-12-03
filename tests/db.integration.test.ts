@@ -56,20 +56,48 @@ type Lib = {
   webinar: typeof import('../lib/webinar_registrations.ts')
 }
 
+type Conn = Awaited<ReturnType<typeof connect>>
+
+/** Menjalankan fn dengan koneksi yang SELALU ditutup (juga saat galat), agar proses tidak menggantung. */
+async function withConn<T>(database: string, fn: (c: Conn) => Promise<T>): Promise<T> {
+  const c = await connect(dbConfigFromEnv({ database }))
+  try {
+    return await fn(c)
+  } finally {
+    await c.end().catch(() => c.destroy())
+  }
+}
+
+/** Galat persiapan DB uji dengan pesan jelas (tanpa rahasia): kode MySQL + petunjuk hak akses. */
+function setupError(step: string, err: unknown): Error {
+  const e = err as { code?: string; message?: string }
+  const hint =
+    e?.code === 'ER_DBACCESS_DENIED_ERROR' || e?.code === 'ER_ACCESS_DENIED_ERROR'
+      ? ` Petunjuk: user DB butuh hak atas database uji, mis. (dijalankan root): GRANT ALL PRIVILEGES ON \`${testDb}\`.* TO '<DB_USER>'@'<host>';`
+      : ''
+  return new Error(`[test:db] gagal ${step} (${e?.code ?? 'galat'}): ${e?.message ?? String(err)}.${hint}`)
+}
+
 describe('integrasi MySQL', { skip }, () => {
   let lib: Lib
   let adminId = 0
 
   before(async () => {
-    const admin = await connect(dbConfigFromEnv({ database: '' }))
-    await admin.query(`DROP DATABASE IF EXISTS \`${testDb}\``)
-    await admin.query(`CREATE DATABASE \`${testDb}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
-    await admin.end()
-    const conn = await connect(dbConfigFromEnv({ database: testDb }))
-    await runMigrations(conn, { log: () => {} })
-    // Migrasi kedua kali tidak menjalankan apa pun (tercatat di schema_migrations).
-    assert.deepEqual(await runMigrations(conn, { log: () => {} }), [])
-    await conn.end()
+    try {
+      await withConn('', async (admin) => {
+        await admin.query(`DROP DATABASE IF EXISTS \`${testDb}\``)
+        await admin.query(`CREATE DATABASE \`${testDb}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
+      })
+    } catch (err) {
+      const e = setupError(`membuat database uji \`${testDb}\``, err)
+      console.error(e.message)
+      throw e
+    }
+    await withConn(testDb, async (conn) => {
+      await runMigrations(conn, { log: () => {} })
+      // Migrasi kedua kali tidak menjalankan apa pun (tercatat di schema_migrations).
+      assert.deepEqual(await runMigrations(conn, { log: () => {} }), [])
+    })
 
     process.env.DB_NAME = testDb // pool lib dibuat malas, setelah baris ini
     lib = {
@@ -86,10 +114,13 @@ describe('integrasi MySQL', { skip }, () => {
   })
 
   after(async () => {
-    if (lib) await lib.db.closePool()
-    const admin = await connect(dbConfigFromEnv({ database: '' }))
-    await admin.query(`DROP DATABASE IF EXISTS \`${testDb}\``)
-    await admin.end()
+    if (lib) await lib.db.closePool().catch(() => {})
+    try {
+      await withConn('', (admin) => admin.query(`DROP DATABASE IF EXISTS \`${testDb}\``))
+    } catch (err) {
+      // Jangan menimpa galat asli dari before/tes; cukup laporkan.
+      console.error(setupError(`menghapus database uji \`${testDb}\``, err).message)
+    }
   })
 
   test('(a) 20 pembuatan nomor paralel -> 20 nomor unik berurutan', async () => {

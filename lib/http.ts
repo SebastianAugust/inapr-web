@@ -8,10 +8,14 @@
 
 export const JSON_TYPE = 'application/json; charset=utf-8'
 
-/** Daftar publik: CDN 5 menit, boleh basi 1 jam sambil menyegarkan (kontrak). */
-export const CACHE_LIST = 'public, s-maxage=300, stale-while-revalidate=3600'
+/**
+ * Daftar publik: CDN/proxy boleh menyimpan 5 menit (`s-maxage`); BROWSER selalu memvalidasi ulang (`max-age=0, must-revalidate`).
+ * Tanpa `stale-while-revalidate`: browser (Chrome) menerapkannya dan menyajikan salinan lama dari cache disknya sampai ±1 jam,
+ * sehingga anggota yang baru disetujui tidak tampil di /anggota (terbukti di e2e R10). Deviasi dari KONTRAK-DATA.md (docs/API.md).
+ */
+export const CACHE_LIST = 'public, max-age=0, must-revalidate, s-maxage=300'
 /** Detail: lebih pendek (status pendaftaran kegiatan bisa berubah). */
-export const CACHE_DETAIL = 'public, s-maxage=60, stale-while-revalidate=300'
+export const CACHE_DETAIL = 'public, max-age=0, must-revalidate, s-maxage=60'
 export const NO_STORE = 'no-store'
 
 export const MAX_BODY_BYTES = 10 * 1024
