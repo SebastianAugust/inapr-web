@@ -2,17 +2,40 @@
   "name": "inapr-website",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build:landing": "node scripts/copy-landing.mjs",
+    "build": "npm run build:landing && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/unit.test.ts tests/api.unit.test.ts tests/import-legacy.unit.test.mjs tests/auth.unit.test.ts tests/admin.unit.test.ts tests/admin-content.unit.test.ts tests/db.integration.test.ts",
+    "test:unit": "node --test --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/unit.test.ts tests/api.unit.test.ts tests/import-legacy.unit.test.mjs tests/auth.unit.test.ts tests/admin.unit.test.ts tests/admin-content.unit.test.ts",
+    "test:db": "node --test --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/db.integration.test.ts",
+    "test:api": "node --env-file-if-exists=.env.local scripts/test-api.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed:dev": "node scripts/migrate.mjs --seed-dev",
+    "import:legacy": "node scripts/import-legacy-members.mjs",
+    "test:auth": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-auth.mjs",
+    "test:admin": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-admin.mjs",
+    "test:e2e-admin": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-admin.mjs",
+    "test:e2e-admin-content": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-admin-content.mjs",
+    "e2e": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e.mjs",
+    "test:security": "node scripts/security-audit.mjs",
+    "perf": "node --env-file-if-exists=.env.local scripts/perf.mjs",
+    "admin:create": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-admin.mjs",
+    "admin:unlock": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-admin.mjs --unlock"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.118.0",
+    "mysql2": "^3.26.0",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
@@ -20,7 +43,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.4",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

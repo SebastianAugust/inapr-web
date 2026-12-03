@@ -1,0 +1,10 @@
+# Integrasi landing + Next
+
+- Satu domain. Landing (HTML statis hasil `landing/npm run build:embed`, base `/landing/`) disalin ke `public/landing/` oleh `scripts/copy-landing.mjs`.
+- URL di peramban tetap bersih (`/daftar`). `next.config.ts` `rewrites().beforeFiles` memetakan rute situs ke `/landing/*.html`: `/`, `/daftar`, `/kegiatan`, `/kegiatan/:id`, `/webinar`, `/anggota`, `/kontak`, `/privasi`, `/berita`, `/berita/:slug` (berita-detail), `/publikasi`. `/api/*` dan `/admin/*` tidak ditangkap. `/robots.txt` dan `/sitemap.xml` di akar di-rewrite ke `/landing/robots.txt` / `/landing/sitemap.xml` (R9; sitemap hanya ada bila landing bukan draf).
+- API same-origin: landing memanggil `/api/public/*` (route handler Next, R4; rincian di `docs/API.md`). Bila DB tidak tersedia, GET menjawab 503 JSON dan landing memakai data lokal.
+- Cache: `/landing/assets/*` immutable 1 tahun; HTML landing `max-age=0, must-revalidate`; `/admin/*` dan `/api/*` `no-store`, KECUALI `/api/public/*` yang menetapkan `Cache-Control` sendiri (daftar `s-maxage=300`, detail `s-maxage=60`, galat/POST `no-store`; R4); semua `/api/*` `X-Robots-Tag: noindex`.
+- Header keamanan di semua rute: nosniff, Referrer-Policy, X-Frame-Options DENY, Permissions-Policy (kamera/mikrofon/geolokasi mati), HSTS hanya produksi. Tanpa `X-Powered-By` (`poweredByHeader: false`, R9). CSP baru `Content-Security-Policy-Report-Only` (belum memblokir).
+- Redirect 301 dari URL situs lama: index.html, welcome.html -> `/`; activities.html, conferences.html -> `/kegiatan`; contact.html -> `/kontak`; memberlist.html -> `/anggota`; webinar.html -> `/webinar`. PDF lama belum (ditunda).
+- Admin (R6): `proxy.ts` menolak cepat `/admin/**` (kecuali `/admin/login`) dan `/api/admin/**` tanpa cookie sesi (redirect / 401 JSON) dan mutasi lintas asal (403); verifikasi sesi sungguhan di `requireAdmin()`. Header admin: `no-store`, `X-Robots-Tag: noindex, nofollow`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'` (next.config + proxy). Rincian: `docs/ADMIN-AUTH.md`.
+- 404: `app/not-found.tsx` (tampilan serupa landing, tanpa impor kode landing).
