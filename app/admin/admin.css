@@ -1,0 +1,774 @@
+/*
+ * Gaya area admin (R6). Token warna disalin dari landing/src/styles/tokens.css (palet "Fiery Contrast"),
+ * TANPA mengimpor kode landing. Terang/gelap mengikuti preferensi sistem (prefers-color-scheme).
+ * Tanpa animasi/transisi.
+ */
+.adm {
+  --adm-bg: #f1e9e4;
+  --adm-surface: #faf5f2;
+  --adm-ink: #250001;
+  --adm-accent: #a50104;
+  --adm-accent-ink: #ffffff;
+  --adm-muted: #6b4f50;
+  --adm-line: #d9cac4;
+  --adm-soft: #f4e1de;
+  /* Batas kontrol formulir memakai --adm-muted (kontras ≥ 3:1 terhadap permukaan, WCAG 1.4.11). */
+  --adm-field-border: #6b4f50;
+  --adm-danger: #a50104;
+  --adm-font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+
+  color-scheme: light;
+  flex: 1 1 auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--adm-bg);
+  color: var(--adm-ink);
+  font-family: var(--adm-font);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .adm {
+    --adm-bg: #250001;
+    --adm-surface: #310305;
+    --adm-ink: #f3f3f3;
+    --adm-accent: #fcba04;
+    --adm-accent-ink: #250001;
+    --adm-muted: #b8a3a4;
+    --adm-line: #590004;
+    --adm-soft: #3a0407;
+    --adm-field-border: #b8a3a4;
+    --adm-danger: #ffb4a8;
+    color-scheme: dark;
+  }
+}
+
+.adm *,
+.adm *::before,
+.adm *::after {
+  box-sizing: border-box;
+  transition: none;
+  animation: none;
+}
+
+.adm-center {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.adm-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px 28px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+}
+
+.adm-brand {
+  margin: 0 0 4px;
+  color: var(--adm-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adm h1 {
+  margin: 0 0 24px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.adm-muted {
+  margin: 0 0 24px;
+  color: var(--adm-muted);
+}
+
+.adm-field {
+  margin-bottom: 16px;
+}
+
+.adm-field label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.adm-field input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--adm-field-border);
+  border-radius: 8px;
+  background: var(--adm-bg);
+  color: var(--adm-ink);
+  font: inherit;
+}
+
+.adm-field input[aria-invalid='true'] {
+  border-color: var(--adm-danger);
+  border-width: 2px;
+}
+
+.adm-error {
+  min-height: 1.5em;
+  margin: 0 0 16px;
+  color: var(--adm-danger);
+  font-weight: 600;
+}
+
+.adm-error:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+.adm-button {
+  display: inline-flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border: 2px solid var(--adm-accent);
+  border-radius: 8px;
+  background: var(--adm-accent);
+  color: var(--adm-accent-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.adm-button:hover:not(:disabled) {
+  background: var(--adm-ink);
+  border-color: var(--adm-ink);
+  color: var(--adm-bg);
+}
+
+.adm-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.adm-button-secondary {
+  background: transparent;
+  color: var(--adm-ink);
+  border-color: var(--adm-field-border);
+}
+
+.adm :focus-visible {
+  outline: 3px solid var(--adm-accent);
+  outline-offset: 2px;
+}
+
+.adm-note {
+  margin: 16px 0 0;
+  color: var(--adm-muted);
+  font-size: 0.875rem;
+}
+
+@media (forced-colors: active) {
+  .adm-button,
+  .adm-field input,
+  .adm-card {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ===================== Panel admin (R7) ===================== */
+/* Satu-satunya gerak: transisi warna <= 120 ms pada kontrol interaktif (tanpa animasi). */
+.adm a,
+.adm .adm-button {
+  transition: color 100ms linear, background-color 100ms linear, border-color 100ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm a,
+  .adm .adm-button {
+    transition: none;
+  }
+}
+
+.adm a {
+  color: var(--adm-accent);
+  text-underline-offset: 2px;
+}
+
+.adm a:hover {
+  color: var(--adm-ink);
+}
+
+.adm-skip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--adm-accent);
+  color: var(--adm-accent-ink);
+  font-weight: 700;
+  transform: translateY(-300%);
+}
+
+.adm .adm-skip {
+  color: var(--adm-accent-ink);
+}
+
+.adm-skip:focus {
+  transform: none;
+}
+
+.adm-shell {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "top top"
+    "side main";
+}
+
+.adm-topbar {
+  grid-area: top;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  background: var(--adm-surface);
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm .adm-topbar-brand {
+  margin-right: auto;
+  color: var(--adm-accent);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.adm-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.adm-user-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.adm-user .adm-error {
+  margin: 0;
+}
+
+.adm-menu-btn {
+  display: none;
+}
+
+.adm-sidebar {
+  grid-area: side;
+  padding: 16px 12px;
+  background: var(--adm-surface);
+  border-right: 1px solid var(--adm-line);
+}
+
+.adm-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-nav li + li {
+  margin-top: 2px;
+}
+
+.adm .adm-nav a {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--adm-ink);
+  text-decoration: none;
+}
+
+.adm .adm-nav a:hover {
+  background: var(--adm-soft);
+  color: var(--adm-ink);
+}
+
+.adm .adm-nav a[aria-current="page"] {
+  background: var(--adm-accent);
+  color: var(--adm-accent-ink);
+  font-weight: 700;
+}
+
+.adm-nav-soon {
+  font-size: 0.75rem;
+  color: var(--adm-muted);
+}
+
+.adm-nav a[aria-current="page"] .adm-nav-soon {
+  color: inherit;
+}
+
+.adm-main {
+  grid-area: main;
+  min-width: 0;
+  padding: 24px 24px 48px;
+}
+
+.adm-main:focus {
+  outline: none;
+}
+
+.adm-main h1 {
+  margin-bottom: 16px;
+}
+
+.adm-main h2 {
+  margin: 32px 0 12px;
+  font-size: 1.125rem;
+}
+
+@media (max-width: 899px) {
+  .adm-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "top"
+      "side"
+      "main";
+  }
+
+  .adm-menu-btn {
+    display: inline-flex;
+  }
+
+  .adm-sidebar {
+    display: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--adm-line);
+  }
+
+  .adm-sidebar[data-open="true"] {
+    display: block;
+  }
+
+  .adm-topbar {
+    padding: 8px 16px;
+  }
+
+  .adm-main {
+    padding: 16px 16px 40px;
+  }
+}
+
+/* Tombol: varian inline/kecil/bahaya untuk panel (tombol login tetap lebar penuh). */
+.adm-button-inline {
+  width: auto;
+}
+
+.adm-button-small {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.875rem;
+}
+
+.adm-button-danger {
+  background: var(--adm-danger);
+  border-color: var(--adm-danger);
+  color: var(--adm-surface);
+}
+
+.adm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 12px 0;
+}
+
+.adm-confirm {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 2px solid var(--adm-danger);
+  border-radius: 8px;
+  background: var(--adm-soft);
+}
+
+.adm-confirm p {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+/* Kartu dasbor */
+.adm-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-stat {
+  display: block;
+  padding: 16px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+}
+
+.adm-stat-value {
+  display: block;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.adm-stat-label {
+  display: block;
+  margin-top: 4px;
+  color: var(--adm-muted);
+}
+
+.adm-panel {
+  margin: 16px 0;
+  padding: 16px 20px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+}
+
+.adm-main .adm-panel > h2:first-child {
+  margin-top: 0;
+}
+
+/* Tabel */
+.adm-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+  background: var(--adm-surface);
+}
+
+.adm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.adm-table caption {
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--adm-muted);
+}
+
+.adm-table th,
+.adm-table td {
+  padding: 10px 14px;
+  border-top: 1px solid var(--adm-line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.adm-table thead th {
+  background: var(--adm-soft);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.adm-table .adm-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.adm-empty {
+  padding: 16px;
+  color: var(--adm-muted);
+}
+
+/* Daftar definisi (detail) */
+.adm-dl {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.adm-dl dt {
+  color: var(--adm-muted);
+  font-weight: 600;
+}
+
+.adm-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 559px) {
+  .adm-dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .adm-dl dd {
+    margin-bottom: 10px;
+  }
+}
+
+/* Filter/cari */
+.adm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.adm-filters .adm-field {
+  margin: 0;
+  min-width: 150px;
+  flex: 1 1 150px;
+}
+
+.adm-filters .adm-field-wide {
+  flex: 3 1 220px;
+}
+
+.adm-field select,
+.adm-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--adm-field-border);
+  border-radius: 8px;
+  background: var(--adm-bg);
+  color: var(--adm-ink);
+  font: inherit;
+}
+
+.adm-field textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.adm-field select[aria-invalid="true"],
+.adm-field textarea[aria-invalid="true"] {
+  border-color: var(--adm-danger);
+  border-width: 2px;
+}
+
+.adm-field-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.adm .adm-field-check input {
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--adm-accent);
+}
+
+.adm .adm-field-check label {
+  margin: 0;
+}
+
+.adm-hint {
+  margin: 4px 0 0;
+  color: var(--adm-muted);
+  font-size: 0.875rem;
+}
+
+.adm-field-error {
+  margin: 4px 0 0;
+  color: var(--adm-danger);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.adm-form {
+  max-width: 640px;
+}
+
+/* Status */
+.adm-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--adm-field-border);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.adm-badge-ok {
+  border-color: var(--adm-ink);
+}
+
+.adm-badge-warn {
+  background: var(--adm-soft);
+}
+
+.adm-badge-bad {
+  border-color: var(--adm-danger);
+  color: var(--adm-danger);
+}
+
+.adm-message {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--adm-line);
+  border-radius: 8px;
+  background: var(--adm-soft);
+  font-weight: 600;
+}
+
+.adm-message:empty {
+  display: none;
+}
+
+.adm-message-error {
+  border: 2px solid var(--adm-danger);
+  color: var(--adm-danger);
+}
+
+.adm-secret {
+  display: inline-block;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--adm-field-border);
+  border-radius: 6px;
+  background: var(--adm-bg);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1rem;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+/* Paginasi */
+.adm-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 16px 0;
+}
+
+.adm-pagination a,
+.adm-pagination span[aria-disabled="true"] {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1px solid var(--adm-field-border);
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.adm-pagination span[aria-disabled="true"] {
+  color: var(--adm-muted);
+  border-style: dashed;
+}
+
+.adm-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (forced-colors: active) {
+  .adm .adm-nav a[aria-current="page"] {
+    outline: 2px solid CanvasText;
+  }
+
+  .adm-stat,
+  .adm-panel,
+  .adm-table-wrap,
+  .adm-confirm,
+  .adm-badge {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* R8: formulir aksi per baris, pratinjau berita */
+.adm-row-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-row-form .adm-message {
+  margin: 4px 0 0;
+  padding: 4px 8px;
+  font-size: 0.875rem;
+}
+
+.adm-row-form select {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--adm-field-border);
+  border-radius: 8px;
+  background: var(--adm-bg);
+  color: var(--adm-ink);
+  font: inherit;
+}
+
+.adm-row-form .adm-confirm {
+  margin: 0;
+}
+
+.adm-preview {
+  max-width: 72ch;
+  padding: 12px 16px;
+  border: 1px dashed var(--adm-field-border);
+  border-radius: 8px;
+  background: var(--adm-bg);
+  overflow-wrap: anywhere;
+}
+
+.adm-preview p {
+  margin: 0 0 1em;
+  white-space: pre-line;
+}
+
+.adm-preview p:last-child {
+  margin-bottom: 0;
+}
+
+.adm-cell-wrap {
+  max-width: 40ch;
+  overflow-wrap: anywhere;
+}
+
+.adm-mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
