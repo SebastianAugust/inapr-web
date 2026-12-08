@@ -23,8 +23,14 @@ if (!existsSync(path.join(landing, "package.json"))) {
   console.error("web/landing tidak ditemukan. Sinkronkan dari inapr-frontend dulu (lihat README).");
   process.exit(1);
 }
-if (!existsSync(path.join(landing, "node_modules"))) {
-  run(["ci", "--no-audit", "--no-fund"]);
+// build:embed butuh devDependencies landing. Dengan NODE_ENV=production (mis. Vercel) npm melewatinya,
+// jadi selalu pasang dengan --include=dev. Cek paket build (bukan sekadar folder node_modules) agar
+// node_modules hasil instal produksi/cache yang tidak lengkap ikut dipasang ulang.
+const buildDeps = ["vite", "typescript", "@vitejs/plugin-react", "@tailwindcss/vite"];
+const missing = buildDeps.filter((d) => !existsSync(path.join(landing, "node_modules", d, "package.json")));
+if (missing.length > 0) {
+  console.log(`Memasang dependensi landing (kurang: ${missing.join(", ")})`);
+  run(["ci", "--include=dev", "--no-audit", "--no-fund"]);
 }
 run(["run", "build:embed"]);
 

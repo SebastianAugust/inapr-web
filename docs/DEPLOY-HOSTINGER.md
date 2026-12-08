@@ -40,9 +40,14 @@ Hostinger menawarkan 18 / 20 / 22 / 24. Pilih **22 (≥ 22.18) atau 24**.
 | Node | 22 atau 24 |
 
 Catatan build:
-- `npm run build` menjalankan `npm ci` di `landing/` bila `landing/node_modules` belum ada, lalu Vite + prerender. Butuh
-  devDependencies (TypeScript, Tailwind, Vite). **Jangan** set `NODE_ENV=production` sebagai variabel saat build: npm akan
-  melewati devDependencies dan build gagal. `next start` sudah memakai mode produksi sendiri.
+- Build di hosting butuh devDependencies, baik di app Next maupun di `landing/` (TypeScript, Tailwind, Vite,
+  `@vitejs/plugin-react`). Bila `NODE_ENV=production` aktif saat install, npm **melewati devDependencies**. Karena itu
+  install app memakai `npm ci --include=dev`. `next start` sudah memakai mode produksi sendiri, jadi jangan set
+  `NODE_ENV=production` sebagai variabel build kecuali memang diwajibkan platform.
+- `npm run build` (`scripts/copy-landing.mjs`) menjalankan `npm ci --include=dev` di `landing/` bila salah satu paket build
+  (`vite`, `typescript`, `@vitejs/plugin-react`, `@tailwindcss/vite`) belum terpasang, lalu Vite + prerender. Dengan
+  begitu build landing tetap jalan walau `NODE_ENV=production`, atau walau ada `landing/node_modules` sisa install produksi
+  atau cache (R15; sebelumnya gagal `Cannot find module 'vite'` di Vercel).
 - `public/landing` tidak di-commit (`.gitignore`), jadi build landing harus terjadi di server (atau di CI lalu artefak diunggah).
 - Build memakan memori (Next + Vite). Bila build di hPanel kehabisan memori: build di CI/lokal dan unggah hasil (perlu dicek
   apakah Hostinger mendukung deploy artefak).
