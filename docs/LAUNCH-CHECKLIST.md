@@ -52,6 +52,21 @@ sync ke `web/landing` (README, bagian "Alur sync landing") dan build ulang `web`
 - [ ] Backup DB terjadwal berjalan **dan pemulihan sudah diuji sekali** (`docs/RUNBOOK.md`).
 - [ ] Pemantauan uptime aktif untuk `/` dan `/api/public/members`.
 - [ ] Rahasia (password DB, akun GitHub/Hostinger/domain) tercatat di pengelola sandi organisasi, dipegang ≥ 2 orang (BR-19).
+- [ ] **Email (R15)**: domain pengirim `MAIL_FROM` punya **SPF** (TXT `v=spf1 …` mencakup server SMTP), **DKIM** (kunci dari
+      penyedia SMTP, selector terpasang di DNS) dan sebaiknya **DMARC** (`_dmarc`, mulai `p=none` + laporan, lalu naikkan).
+      Cek dengan alat pemeriksa header (mis. kirim ke Gmail → "Show original": SPF/DKIM/DMARC = PASS).
+- [ ] **Tes kirim email nyata** di produksi/staging dengan `SMTP_*` asli: (1) setujui pendaftaran uji milik pengurus → email
+      berisi Member ID tiba, bukan di spam; (2) tolak pendaftaran uji → alasan tampil benar (karakter `<`/`&` tidak rusak);
+      (3) "Lupa kata sandi?" untuk akun admin sendiri → tautan bekerja sekali, kedaluwarsa 30 menit, sesi lama tercabut;
+      (4) `/admin/antrean-email` status Terkirim; (5) cron `npm run mail:flush` terjadwal dan log-nya hanya angka.
+- [ ] Log app setelah tes email: tidak ada alamat email/token (hanya `[mailer]` + jenis + kode galat).
+- [ ] **Unggah bukti bayar (R16)**: `UPLOAD_DIR` produksi absolut, persisten, DI LUAR folder deploy dan `public_html`, bisa
+      ditulis Node; `https://<domain>/<path-uploads>` TIDAK menyajikan apa pun. Uji nyata: unggah JPG, PNG, PDF kecil lewat
+      `/daftar` → pendaftaran Pending → "Lihat bukti" (gambar tampil; PDF lewat Unduh) → audit `upload.view`. Berkas 3 MB →
+      pesan "lebih dari 2 MB" (bukan galat proxy HTML). Tanpa sesi → login.
+- [ ] Cron `npm run uploads:purge` (tiap jam) dan **backup `UPLOAD_DIR` ikut backup DB** harian; uji pemulihan keduanya sekali.
+- [ ] Keputusan retensi berkas bukti bayar (`UPLOAD_RETENTION_DAYS`) + teks `/privasi` final (T4) menyebut berkas bukti bayar.
+- [ ] Diterima: TIDAK ada pemindaian antivirus untuk unggahan (AUDIT-KEAMANAN U-R1); pengurus tidak membuka berkas mencurigakan.
 - [ ] Semua tes dengan MySQL dijalankan dan lulus: `npm run test:db`, `npm run e2e`, `test:api`, `test:auth`, `test:admin`,
       `test:e2e-admin`, `test:e2e-admin-content` (sampai R9 belum pernah dijalankan dengan DB — audit S-04).
 
@@ -62,7 +77,8 @@ sync ke `web/landing` (README, bagian "Alur sync landing") dan build ulang `web`
 - [ ] Cookie: situs publik tidak memasang cookie; satu-satunya cookie = sesi admin (esensial) → tidak perlu banner persetujuan.
       Bila kelak menambah analitik/embed pihak ketiga (YouTube), tinjau ulang dan perbarui `/privasi`.
 - [ ] Formulir pendaftaran & peserta: centang persetujuan privasi wajib, pesan galat jelas, tidak ada sukses palsu saat API mati.
-- [ ] Email konfirmasi/persetujuan (SMTP) — bila belum, pengumuman di formulir bahwa konfirmasi manual. (T12)
+- [ ] Email persetujuan/penolakan aktif (SMTP, R15) — bila `SMTP_HOST` belum diisi saat rilis, umumkan di formulir bahwa konfirmasi
+      dikirim manual. Formulir publik sengaja TIDAK mengirim email konfirmasi otomatis (anti penyalahgunaan; lihat ADMIN-PANEL).
 
 ## Tabel "Ditunda" (00-RUTE.md) — status per 3 Des 2026 (R9)
 
@@ -79,6 +95,6 @@ sync ke `web/landing` (README, bagian "Alur sync landing") dan build ulang `web`
 | T9 | Ganti lorem/placeholder; tinjau terjemahan EN | T3–T6 | Belum (banner draf masih tampil) |
 | T10 | Tes performa HP lama + perf Batch 3 (F09, F06) + audit tertunda | kamu | Belum. R9 hanya mengukur server lokal (`npm run perf`) |
 | T11 | Deploy ke Hostinger | T1 | Belum. Draf langkah: `docs/DEPLOY-HOSTINGER.md` |
-| T12 | SMTP nyata + unggah bukti bayar | T1 | Belum (mailer NOOP; bukti bayar = URL) |
+| T12 | SMTP nyata + unggah bukti bayar | T1 | Kode siap: SMTP + antrean + lupa kata sandi (R15, SMTP tiruan) dan unggah bukti bayar (R16, UPLOAD_DIR lokal sementara). Belum diuji di hosting (SMTP nyata, UPLOAD_DIR persisten, batas badan proxy) |
 | T13 | Saat rilis: matikan `DRAFT_NOINDEX`, isi `VITE_SITE_URL`, cek sitemap/robots/OG | T8, T11 | Belum. Prasyarat web siap: rewrite `/robots.txt` & `/sitemap.xml` (R9) |
 | T14 | Impor anggota lama ke DB nyata (`--apply`) | kamu, setelah tinjau laporan R5 | Belum. Skrip + dry-run offline siap (R5) |

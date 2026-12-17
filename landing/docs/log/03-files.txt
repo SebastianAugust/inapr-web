@@ -1,0 +1,14 @@
+# R16 — inapr-frontend: git status --short (read-only, 2026-12-09)
+# Unggah bukti bayar di /daftar. Tidak ada git add/commit; berkas di bawah belum di-commit.
+ M docs/KONTRAK-DATA.md
+ M src/components/form/Field.tsx
+ M src/components/form/RegistrationForm.tsx
+ M src/i18n/pages-en.ts
+ M src/i18n/pages-id.ts
+ M src/i18n/types.ts
+ M src/lib/forms.ts
+ M src/lib/registration.ts
+ M src/lib/submit.ts
+?? docs/log/03-files.txt
+?? src/lib/upload.ts
+?? tests/upload.test.ts

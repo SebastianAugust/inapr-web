@@ -68,8 +68,8 @@ const htmlCache = {
 
 const nextConfig: NextConfig = {
   /* config options here */
-  // mysql2 dimuat dengan require Node (tidak dibundel) di server.
-  serverExternalPackages: ["mysql2"],
+  // mysql2 dan nodemailer (R15) dimuat dengan require Node (tidak dibundel) di server.
+  serverExternalPackages: ["mysql2", "nodemailer"],
   // R9 audit: jangan umumkan framework lewat header X-Powered-By.
   poweredByHeader: false,
   // Source map browser tidak diterbitkan di produksi (default Next; ditulis eksplisit agar tidak diaktifkan tak sengaja).
@@ -141,6 +141,11 @@ const nextConfig: NextConfig = {
         source,
         headers: adminHeaders,
       })),
+      // R16: bukti bayar admin -> CSP sandbox (sama dengan UPLOAD_VIEW_CSP di lib/auth/constants.ts dan proxy.ts).
+      {
+        source: "/admin/berkas/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'" }],
+      },
     ];
   },
 };

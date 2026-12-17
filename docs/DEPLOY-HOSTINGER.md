@@ -10,7 +10,9 @@
 - Satu app Node (`next start`) melayani: landing statis (`public/landing`, hasil `npm run build:landing`), `/api/public/*`,
   `/admin`, `/api/admin/*`. Satu domain, tanpa CORS.
 - Database MySQL/MariaDB di hosting yang sama (hPanel), diakses lewat `127.0.0.1`.
-- Tidak ada SMTP (T12) dan tidak ada unggah berkas: bukti bayar berupa URL.
+- Email lewat SMTP (R15, `nodemailer`) bila `SMTP_HOST` diatur; tanpa itu email dilewati (NOOP).
+- Unggah bukti bayar (R16) ke `UPLOAD_DIR` (folder persisten DI LUAR folder deploy); tanpa `UPLOAD_DIR` unggah nonaktif
+  (formulir tetap jalan dengan tautan / tanpa bukti).
 
 ## 1. Prasyarat
 
@@ -66,6 +68,34 @@ Catatan build:
 | `CLIENT_IP_HEADER` | tidak | kosong, kecuali terbukti proxy MENIMPA `X-Real-IP` |
 | `VITE_SITE_URL` | saat rilis | URL kanonik landing (dibaca saat **build**; mengubahnya = build ulang). Kosong selama draf |
 | `VITE_SLIDES_BASE_URL` | opsional | lokasi PDF slide (T7; dibaca saat build) |
+
+Email SMTP (R15) — **DRAF, belum diverifikasi dengan SMTP nyata.** Nama saja; isi di hPanel:
+
+| Nama | Wajib | Keterangan |
+| --- | --- | --- |
+| `SMTP_HOST` | untuk email | host SMTP (mis. dari email hosting Hostinger atau penyedia transaksional). Kosong = email NOOP |
+| `SMTP_PORT` | tidak | bawaan `465` bila `SMTP_SECURE=true`, selain itu `587` |
+| `SMTP_SECURE` | tidak | `true` = TLS langsung (465); `false` = STARTTLS (587; diwajibkan untuk host non-lokal) |
+| `SMTP_USER` / `SMTP_PASSWORD` | biasanya | berpasangan; rahasia |
+| `MAIL_FROM` | bila `SMTP_HOST` | mis. `INAPR <noreply@inapr.org>`; domain wajib punya SPF + DKIM (lihat LAUNCH-CHECKLIST) |
+| `MAIL_REPLY_TO` | tidak | alamat balasan (mis. sekretariat) |
+
+Konfigurasi tidak valid (mis. `MAIL_FROM` kosong) dicatat sekali di log sebagai `[mailer] konfigurasi SMTP tidak valid`
++ NAMA variabel (nilai tidak dicetak) dan email dianggap tidak aktif. `APP_ORIGIN` juga dipakai untuk tautan reset kata
+sandi (origin pertama); tanpa `APP_ORIGIN` fitur lupa kata sandi nonaktif.
+
+Unggah bukti bayar (R16) — **DRAF, belum diverifikasi di Hostinger.** Nama saja:
+
+| Nama | Wajib | Keterangan |
+| --- | --- | --- |
+| `UPLOAD_DIR` | untuk unggah | path ABSOLUT, mis. `/home/<user>/inapr-uploads`. HARUS persisten dan DI LUAR folder deploy app (redeploy/`git pull` bisa mengosongkan folder app) serta di luar `public/`. Dibuat otomatis (izin 0700) bila belum ada. Kosong = unggah nonaktif (503) |
+| `UPLOAD_MAX_TEMP_FILES` / `UPLOAD_MAX_TEMP_MB` | tidak | kuota unggahan belum tertaut (bawaan 200 / 100 MB) |
+| `UPLOAD_RETENTION_DAYS` | tidak | kosong = simpan selama pendaftaran ada; N = hapus berkas pendaftaran yang sudah diputuskan > N hari |
+
+App menolak `UPLOAD_DIR` yang relatif, di dalam folder app, atau memuat folder app (log `[uploads] konfigurasi tidak valid`,
+unggah nonaktif). Pastikan proses Node bisa menulis ke sana dan web server (LiteSpeed/Apache) TIDAK menyajikannya
+(jangan di bawah `public_html`). Batas badan permintaan di proxy hosting harus ≥ 2,1 MB untuk `/api/public/uploads`
+(cek; LiteSpeed/Apache bisa punya batas sendiri → 413 dari proxy, ditampilkan landing sebagai "berkas terlalu besar").
 
 Tidak dipakai di produksi: `API_BASE`, `E2E_*`, `PERF_N`, `BROWSER_PATH`, `EXPECT_HSTS` (hanya skrip tes).
 
@@ -128,6 +158,32 @@ npm run admin:create      # prompt: email, nama, peran (superadmin untuk akun pe
 - Salin backup mingguan ke luar Hostinger (Google Drive organisasi INAPR). Backup berisi data pribadi: simpan terbatas.
 - Uji pemulihan minimal sekali sebelum rilis (lihat `docs/RUNBOOK.md`).
 
+## 10a. Cron antrean email (R15) — DRAF
+
+Email notifikasi (anggota disetujui/ditolak) dikirim seketika setelah aksi admin; yang gagal (SMTP sibuk/mati) tetap di
+tabel `email_outbox` dan dikirim ulang oleh:
+
+```
+cd ~/<folder-app> && npm run mail:flush
+```
+
+- Jadwal cron hPanel: tiap 10–15 menit. Paling banyak 50 email per jalan (`MAIL_FLUSH_LIMIT`), maks. 10 percobaan per email.
+- Skrip yang sama menghapus email **terkirim** > 30 hari dan token reset kata sandi lama (> 1 hari).
+- Output hanya angka (`dicoba=… terkirim=… gagal=…`); kode keluar 1 hanya bila DB gagal. Perlu variabel lingkungan yang
+  sama dengan app (cron hPanel mungkin tidak mewarisi variabel app: cek; bila tidak, pakai berkas `.env` di folder app
+  dengan izin `600`).
+- Belum diverifikasi di Hostinger (ketersediaan cron untuk app Node, PATH `npm`).
+
+## 10b. Cron & backup unggahan (R16) — DRAF
+
+- Cron hPanel tiap jam: `cd ~/<folder-app> && npm run uploads:purge` — hapus unggahan tak tertaut > 24 jam, berkas yatim,
+  dan (bila diatur) berkas lewat masa retensi. Output hanya angka; kode keluar 1 bila DB gagal.
+- **Backup berkas ikut backup DB**: tabel `uploads` hanya menunjuk berkas; backup DB tanpa `UPLOAD_DIR` (atau sebaliknya)
+  tidak bisa dipulihkan utuh. Tambahkan ke cron backup harian, mis.
+  `tar -czf $HOME/backup/inapr-uploads-$(date +\%F).tar.gz -C $HOME inapr-uploads` (bersama dump DB, retensi sama 30 hari).
+  Berkas = data pribadi (bukti pembayaran): simpan terbatas seperti dump DB.
+- Pulihkan: dump DB + ekstrak arsip ke `UPLOAD_DIR` yang sama (path relatif di DB tetap cocok).
+
 ## 11. Rilis dan rollback
 
 Rilis:
@@ -160,7 +216,7 @@ Rollback:
 
 ## 14. Item tertunda terkait
 
-T1 (plan), T7 (slide), T11 (deploy ini), T12 (SMTP + unggah bukti bayar), T13 (DRAFT_NOINDEX, VITE_SITE_URL), T14 (impor
+T1 (plan), T7 (slide), T11 (deploy ini), T12 (SMTP sejak R15 dan unggah bukti bayar sejak R16 ada di kode; keduanya belum diuji di hosting), T13 (DRAFT_NOINDEX, VITE_SITE_URL), T14 (impor
 anggota lama ke DB nyata). Rincian: `docs/LAUNCH-CHECKLIST.md`.
 
 ## Log verifikasi

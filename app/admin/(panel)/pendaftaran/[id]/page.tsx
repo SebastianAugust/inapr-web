@@ -5,6 +5,8 @@ import { Suspense } from 'react'
 import { formatDateTime, isoOrUndefined, MEMBER_STATUS_LABEL, REGISTRATION_STATUS_LABEL } from '@/lib/admin/format'
 import { requireAdmin } from '@/lib/auth/dal'
 import { getRegistrationDetail } from '@/lib/registrations'
+import { formatFileSize, UPLOAD_KIND_LABEL } from '@/lib/upload-core'
+import { listUploadsForRegistration } from '@/lib/uploads'
 import { ExternalLink, LoadError, LoadingBlock, StatusBadge } from '../../../_components/list-tools'
 import { RegistrationDecision } from './decision'
 
@@ -35,6 +37,8 @@ async function RegistrationDetail({ params }: Props) {
     return <LoadError code={res.code} />
   }
   const r = res.item
+  // R16: berkas bukti bayar yang diunggah pemohon. Gagal memuat daftar berkas tidak menggagalkan halaman.
+  const files = await listUploadsForRegistration(r.id)
   return (
     <>
       <section className="adm-panel" aria-labelledby="pemohon-title">
@@ -48,7 +52,27 @@ async function RegistrationDetail({ params }: Props) {
           <dd>{r.institusi ?? '—'}</dd>
           <dt>Tahun daftar</dt>
           <dd>{r.tahun_daftar ?? '—'}</dd>
-          <dt>Bukti bayar</dt>
+          <dt>Berkas bukti bayar</dt>
+          <dd>
+            {!files.ok ? (
+              'Daftar berkas tidak dapat dimuat.'
+            ) : files.items.length === 0 ? (
+              'Tidak ada berkas diunggah.'
+            ) : (
+              <ul className="adm-plain-list">
+                {files.items.map((f) => (
+                  <li key={f.id}>
+                    {/* Tab baru: berkas disajikan dengan CSP sandbox; tautan tidak membawa opener/referrer. */}
+                    <a href={`/admin/berkas/${f.id}`} target="_blank" rel="noopener noreferrer">
+                      Lihat bukti
+                    </a>{' '}
+                    · <a href={`/admin/berkas/${f.id}?unduh=1`}>Unduh</a> ({UPLOAD_KIND_LABEL[f.mime]}, {formatFileSize(f.ukuran)})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </dd>
+          <dt>Tautan bukti bayar</dt>
           <dd>
             <ExternalLink href={r.bukti_bayar}>Buka bukti bayar</ExternalLink>
           </dd>

@@ -87,6 +87,23 @@ export const pagesId: PagesCopy = {
     rejected: (message) => `Server menolak data: ${message}`,
     conflict: 'Data ini sudah pernah didaftarkan. Hubungi pengurus bila Anda merasa ini keliru.',
     rateLimited: 'Terlalu banyak percobaan. Tunggu beberapa saat, lalu coba lagi.',
+    upload: {
+      remove: 'Hapus berkas',
+      selected: (name, size) => `Berkas dipilih: ${name} (${size}).`,
+      empty: 'Berkas kosong. Pilih berkas lain.',
+      tooLarge: 'Berkas lebih dari 2 MB. Perkecil berkas (mis. foto layar atau ekspor PDF ukuran kecil), lalu pilih lagi.',
+      badType: 'Jenis berkas tidak didukung. Pilih gambar JPG atau PNG, atau dokumen PDF.',
+      uploading: 'Mengunggah berkas…',
+      failedTitle: 'Berkas bukti bayar belum terunggah',
+      rejected: (message) => `Server menolak berkas: ${message}`,
+      rate: 'Terlalu banyak unggahan dari jaringan Anda. Tunggu sekitar satu jam, atau kirim tanpa berkas.',
+      disabled: 'Unggah berkas sedang tidak tersedia di server.',
+      error: 'Server gagal menyimpan berkas.',
+      unavailable: 'Layanan unggah tidak dapat dihubungi.',
+      choices:
+        'Pendaftaran Anda BELUM terkirim. Anda dapat memilih berkas lain, menempelkan tautan bukti bayar di kolom tautan, atau mengirim pendaftaran tanpa berkas (bukti dapat dikirim ke pengurus nanti).',
+      sendWithout: 'Kirim pendaftaran tanpa berkas',
+    },
     consent: { before: 'Saya telah membaca dan menyetujui ', link: 'kebijakan privasi', after: '.' },
   },
   daftar: {
@@ -98,9 +115,13 @@ export const pagesId: PagesCopy = {
       email: { label: 'Email', hint: 'Dipakai pengurus untuk menghubungi Anda. Tidak ditampilkan di situs.' },
       institusi: { label: 'Institusi', hint: 'Perguruan tinggi, lembaga riset, atau perusahaan.' },
       tahun: { label: 'Tahun pendaftaran', hint: 'Tahun keanggotaan yang diajukan.' },
+      berkas: {
+        label: 'Berkas bukti bayar',
+        hint: 'Gambar JPG/PNG atau dokumen PDF, maksimal 2 MB. Berkas hanya dapat dilihat pengurus.',
+      },
       bukti: {
         label: 'Tautan bukti bayar',
-        hint: 'Tempelkan tautan ke berkas bukti pembayaran (mis. di penyimpanan daring). Berkas tidak diunggah di sini.',
+        hint: 'Sebagai ganti berkas: tempelkan tautan ke bukti pembayaran (mis. di penyimpanan daring).',
         placeholder: 'https://…',
       },
     },
@@ -235,7 +256,7 @@ export const pagesId: PagesCopy = {
         title: 'Data yang dikumpulkan',
         body: ['Situs ini hanya meminta data yang Anda isi sendiri lewat formulir.'],
         list: [
-          'Pendaftaran anggota: nama, email, institusi, tahun pendaftaran, dan (opsional) tautan bukti bayar.',
+          'Pendaftaran anggota: nama, email, institusi, tahun pendaftaran, dan (opsional) tautan atau berkas bukti bayar (JPG/PNG/PDF; hanya dapat dilihat pengurus).',
           'Pendaftaran peserta kegiatan: nama, email, dan (opsional) institusi.',
           'Di peramban Anda disimpan hanya pilihan tema dan bahasa (localStorage). Tidak ada pelacak iklan.',
           'Isian formulir tidak disimpan di peramban dan tidak dicatat di konsol.',
@@ -257,7 +278,7 @@ export const pagesId: PagesCopy = {
       {
         title: 'Yang ditampilkan di situs',
         body: [
-          'Direktori anggota hanya menampilkan nama dan institusi anggota aktif. Email, tautan bukti bayar, dan data lain tidak pernah ditampilkan.',
+          'Direktori anggota hanya menampilkan nama dan institusi anggota aktif. Email, tautan dan berkas bukti bayar, serta data lain tidak pernah ditampilkan.',
         ],
       },
       {

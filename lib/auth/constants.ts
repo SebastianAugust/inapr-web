@@ -39,9 +39,18 @@ export function isSessionTokenFormat(value: unknown): value is string {
 /** Halaman/endpoint admin yang boleh diakses tanpa sesi. */
 export const ADMIN_LOGIN_PAGE = '/admin/login'
 export const ADMIN_LOGIN_API = '/api/admin/login'
+/** Lupa kata sandi (R15): halaman & API yang juga boleh diakses tanpa sesi. */
+export const ADMIN_FORGOT_PAGE = '/admin/lupa-sandi'
+export const ADMIN_FORGOT_API = '/api/admin/lupa-sandi'
+export const ADMIN_RESET_PAGE_PREFIX = '/admin/atur-ulang/'
+export const ADMIN_RESET_API = '/api/admin/atur-ulang'
 
 /** Pesan tunggal untuk SEMUA kegagalan login (email tak ada / password salah / terkunci / nonaktif). */
 export const LOGIN_FAILED_MESSAGE = 'Email atau kata sandi salah, atau akun tidak dapat masuk saat ini.'
+
+/** R16: penyaji bukti bayar admin. CSP sandbox: isi berkas tidak bisa menjalankan skrip / memuat apa pun. */
+export const UPLOAD_VIEW_PREFIX = '/admin/berkas/'
+export const UPLOAD_VIEW_CSP = "sandbox; default-src 'none'"
 
 /** Header untuk semua respons /admin dan /api/admin. */
 export const ADMIN_RESPONSE_HEADERS: Readonly<Record<string, string>> = {

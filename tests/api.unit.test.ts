@@ -38,7 +38,7 @@ describe('validasi pendaftaran anggota (zod)', () => {
     if (!r.ok) return
     assert.equal(r.data.nama, 'Contoh Satu, M.Kom.')
     assert.equal(r.data.email, 'contoh@institusi.ac.id')
-    assert.deepEqual(Object.keys(r.data).sort(), ['bukti_bayar', 'email', 'institusi', 'nama', 'persetujuan_privasi', 'tahun_daftar'])
+    assert.deepEqual(Object.keys(r.data).sort(), ['bukti_bayar', 'bukti_bayar_id', 'email', 'institusi', 'nama', 'persetujuan_privasi', 'tahun_daftar'])
   })
   test('karakter kontrol & zero-width dibuang', () => {
     const r = validateRegistration({ ...validReg(), nama: 'Con\u0000to​h\u0007 Satu' }, NOW)

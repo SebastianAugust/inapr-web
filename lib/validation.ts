@@ -20,6 +20,7 @@ const MSG = {
   institusi: 'institusi harus 2-200 karakter',
   tahun_daftar: 'tahun_daftar harus tahun berjalan atau berikutnya',
   bukti_bayar: 'bukti_bayar harus tautan http(s) maks. 2000 karakter',
+  bukti_bayar_id: 'bukti_bayar_id tidak valid',
   persetujuan_privasi: 'persetujuan kebijakan privasi wajib',
 } as const
 
@@ -62,6 +63,14 @@ const buktiBayar = z
   .refine((s) => s === '' || isHttpUrl(s, 2000), { error: MSG.bukti_bayar })
   .transform((s) => (s === '' ? null : s))
 
+/** Id unggahan bukti bayar (R16): 32 hex huruf kecil; absen / null / kosong -> null. */
+const buktiBayarId = z
+  .union([z.string({ error: MSG.bukti_bayar_id }), z.null()], { error: MSG.bukti_bayar_id })
+  .optional()
+  .transform((v) => (typeof v === 'string' ? v.trim() : ''))
+  .refine((s) => s === '' || /^[0-9a-f]{32}$/.test(s), { error: MSG.bukti_bayar_id })
+  .transform((s) => (s === '' ? null : s))
+
 /** Pendaftaran anggota. `now` dapat disuntik untuk tes (tahun berjalan menurut WIB). */
 export function registrationSchema(now: Date = new Date()) {
   const year = currentYearWIB(now)
@@ -71,6 +80,7 @@ export function registrationSchema(now: Date = new Date()) {
     institusi: text('institusi', 2, 200),
     tahun_daftar: z.int({ error: MSG.tahun_daftar }).min(year, { error: MSG.tahun_daftar }).max(year + 1, { error: MSG.tahun_daftar }),
     bukti_bayar: buktiBayar,
+    bukti_bayar_id: buktiBayarId,
     persetujuan_privasi: privacy,
   })
 }
@@ -89,7 +99,7 @@ export type Validated<T> = { ok: true; data: T } | { ok: false; error: string }
 
 /** Pesan galat singkat untuk pengguna: field pertama yang gagal (urut sesuai formulir). Tanpa gema nilai input. */
 function firstMessage(err: z.ZodError): string {
-  const order: Field[] = ['nama', 'email', 'institusi', 'tahun_daftar', 'bukti_bayar', 'persetujuan_privasi']
+  const order: Field[] = ['nama', 'email', 'institusi', 'tahun_daftar', 'bukti_bayar', 'bukti_bayar_id', 'persetujuan_privasi']
   const fields = new Set(err.issues.map((i) => String(i.path[0] ?? '')))
   for (const f of order) if (fields.has(f)) return MSG[f]
   return 'data tidak valid'

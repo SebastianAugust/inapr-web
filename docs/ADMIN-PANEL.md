@@ -1,7 +1,8 @@
-# Panel admin (R7 + R8)
+# Panel admin (R7 + R8 + R15 + R16)
 
 Panel di `/admin` untuk pengurus INAPR. Login & sesi: `docs/ADMIN-AUTH.md`. R7: dasbor, pendaftaran, anggota, akun.
 R8: kegiatan, peserta, arsip webinar, berita, publikasi, invoice, pengaturan nomor, audit log (tidak ada lagi halaman "segera").
+R15: email SMTP + antrean email, lupa kata sandi admin. R16: berkas bukti bayar di detail pendaftaran.
 
 ## Peran
 
@@ -47,6 +48,10 @@ Superadmin mencakup pengurus. Menu disaring per peran di server (`lib/admin/nav.
 | `/admin/invoice/[id]` | semua | Detail + ubah status (hanya transisi sah untuk peran; konfirmasi dua tahap). |
 | `/admin/pengaturan-nomor` | superadmin | Lihat/ubah pola (hanya token [TAHUN], [NOMOR]) dan penghitung (hanya naik; peringatan + konfirmasi dua tahap); contoh nomor berikutnya. |
 | `/admin/audit-log` | superadmin | Baca-saja: filter admin, aksi, tanggal (hari WIB) dari–sampai; 25/halaman. |
+| `/admin/antrean-email` | superadmin | R15. Antrean email: filter status (Menunggu/Terkirim/Gagal), jenis, penerima DISAMARKAN (`pe***@domain`), subjek, percobaan, kode galat singkat, waktu kirim. TANPA isi email. Tombol **Kirim ulang** (konfirmasi dua tahap) untuk Menunggu/Gagal → audit `email.resend`. |
+| `/admin/berkas/[id]` | semua | R16. Route handler (bukan halaman): menyajikan berkas bukti bayar TERTAUT dengan header aman (lihat "Bukti bayar (R16)"); `?unduh=1` = unduh. Diaudit. |
+| `/admin/lupa-sandi` | tanpa sesi | R15. Formulir email → jawaban selalu sama. Tanpa SMTP/APP_ORIGIN: hanya pesan "hubungi superadmin". |
+| `/admin/atur-ulang/[token]` | tanpa sesi | R15. Formulir kata sandi baru (token 30 menit, sekali pakai). Membuka halaman tidak memakai token. |
 
 ## Modul konten (R8)
 
@@ -74,15 +79,58 @@ Superadmin mencakup pengurus. Menu disaring per peran di server (`lib/admin/nav.
 3. **Setujui** (konfirmasi dua tahap inline) → `approveRegistrationAction` → `verifyRegistration(id, 'Approved')` dalam SATU transaksi:
    kunci baris (`FOR UPDATE`) → harus `Pending` → Member ID dari generator atomik (dipakai ulang bila anggota sudah punya) →
    anggota `Active` + `tampil_di_publik = 1` → pendaftaran `Approved` + `pengurus_id` → `audit_log` (`registration.approve`, member_id).
-   Lalu `updateTag('public:members')` (GET /api/public/members langsung mutakhir) dan `mailer.sendMemberApproved` (NOOP).
+   Lalu `updateTag('public:members')` (GET /api/public/members langsung mutakhir) dan email "disetujui" berisi Member ID (antrean R15).
    Member ID yang terbit ditampilkan.
 4. **Tolak** → alasan wajib 1–500 karakter (zod di aksi + `verifyRegistration`) → anggota `Rejected`, tidak tampil →
-   `audit_log` (`registration.reject`, tanpa alasan/nama/email) → `mailer.sendMemberRejected` (NOOP).
+   `audit_log` (`registration.reject`, tanpa alasan/nama/email) → email "ditolak" berisi alasan (antrean R15).
 5. Aksi ganda dicegah dua lapis: tombol nonaktif selama/ setelah aksi dan hilang bila status bukan Pending; server menolak
    bila status bukan `Pending` ("sudah diproses sebelumnya") sehingga klik ganda/paralel tidak menerbitkan ID ganda.
 
-Email: `lib/mailer.ts` mendefinisikan antarmuka `Mailer`; implementasi aktif NOOP hanya mencatat `[mailer] email dilewati`
-+ jenis (tanpa alamat). SMTP nyata ditunda (T12); kegagalan email tidak pernah menggagalkan aksi.
+## Bukti bayar (R16)
+
+- Detail pendaftaran (`/admin/pendaftaran/[id]`) menampilkan "Berkas bukti bayar": **Lihat bukti** (tab baru,
+  `rel="noopener noreferrer"`) dan **Unduh** + jenis & ukuran; di bawahnya "Tautan bukti bayar" (URL lama, tetap didukung).
+- `GET /admin/berkas/[id]` (`lib/admin/upload-view-route.ts`): sesi wajib (tanpa cookie → login; sesi tidak valid → 401),
+  semua peran. Hanya unggahan yang tertaut ke pendaftaran; ukuran + SHA-256 dicek terhadap DB. Header: mime hasil deteksi
+  server, `nosniff`, `inline`/`attachment` dengan nama aman `bukti-bayar-<pendaftaran>-<8 hex>.<ext>`,
+  `Content-Security-Policy: sandbox; default-src 'none'`, `no-store`. Isi berkas tidak pernah dirender/diproses server.
+- Setiap akses dicatat `upload.view` / `upload.download` (id berkas + "pendaftaran N", tanpa isi/nama). Audit gagal → tidak disajikan.
+- PDF: dengan CSP `sandbox`, sebagian peramban (Chrome) bisa menolak menampilkan PDF inline (penampil PDF tidak jalan di
+  dokumen ter-sandbox) — pakai **Unduh** lalu buka di penampil PDF lokal. Gambar tampil inline.
+- Retensi: berkas mengikuti pendaftarannya (pendaftaran/anggota dihapus → baris `uploads` ikut terhapus lewat CASCADE dan
+  berkasnya disapu `npm run uploads:purge`). Opsional `UPLOAD_RETENTION_DAYS=N`: berkas pendaftaran yang sudah
+  Disetujui/Ditolak > N hari dihapus (audit `upload.retensi`).
+
+## Email (R15)
+
+- `lib/mailer.ts`: konfigurasi `SMTP_*`/`MAIL_*` + kirim lewat `nodemailer`. Tanpa `SMTP_HOST`: NOOP (log `[mailer] email
+  dilewati` + jenis, tanpa alamat) dan TIDAK ada baris antrean.
+- `lib/email-outbox.ts` (`createOutboxMailer`): aksi Setujui/Tolak menyimpan email ke `email_outbox` (`pending`) lalu
+  mengirimnya SETELAH respons (`after()`); hasil `sent` atau `failed` + kode galat singkat (mis. `ECONNECTION`, `EENVELOPE 550`,
+  tanpa pesan mentah/alamat). Kegagalan menyimpan/mengirim TIDAK menggagalkan aksi admin (ditangkap di `lib/admin/flows.ts`).
+- Klaim kirim atomik (`dikunci_sampai`, 2 menit) mencegah aksi admin, `mail:flush`, dan Kirim ulang mengirim baris yang sama dua kali.
+- `npm run mail:flush` (cron, lihat `docs/DEPLOY-HOSTINGER.md` §10a): kirim ulang `pending`/`failed` (maks. 10 percobaan otomatis),
+  hapus `sent` > 30 hari dan token reset lama.
+- Isi (`lib/mail-templates.ts`): teks + HTML minimal, bahasa Indonesia, tanpa gambar/pelacak/aset eksternal; nama, alasan,
+  Member ID di-escape di HTML; subjek tetap; CR/LF dibuang dari header; penerima tunggal divalidasi ketat (tanpa koma/CR/LF).
+- **Formulir publik TIDAK mengirim email** (pendaftaran anggota, pendaftaran kegiatan): mencegah situs dipakai sebagai pengirim
+  spam ke alamat orang lain (siapa pun bisa mengetik alamat siapa pun). Email hanya dipicu aksi admin dan permintaan reset
+  admin (yang hanya terkirim ke akun admin yang ada). Keputusan R15; dijaga `tests/mail.unit.test.ts`.
+
+## Lupa kata sandi (R15)
+
+- `POST /api/admin/lupa-sandi {email}`: rate limit 5/15 mnt + 20/jam per IP, 3/jam per email (di-hash); jawaban SELALU sama
+  (200 + pesan baku) untuk email dikenal, tak dikenal, atau akun nonaktif; durasi diratakan (≥ 700 ms + jitter) dan email
+  dikirim setelah respons. Hanya akun aktif yang menerima tautan.
+- Token 32 byte acak (base64url); DB hanya menyimpan SHA-256 (`admin_password_resets`); 30 menit; sekali pakai; permintaan
+  baru membatalkan token lama. Tautan dibangun dari origin pertama `APP_ORIGIN` (bukan header Host).
+- `POST /api/admin/atur-ulang {token, baru, konfirmasi}`: 10/15 mnt per IP; token tidak valid/kedaluwarsa/terpakai → satu pesan
+  generik. Kata sandi: kebijakan R6 (`checkPasswordStrength`, ≥ 12, bukan umum, tanpa nama/email) dan berbeda dari yang lama;
+  lemah/konfirmasi salah TIDAK menghabiskan token. Sukses (transaksi, `FOR UPDATE`): hash baru, buka kunci, cabut SEMUA sesi
+  admin itu, audit `password_reset_selesai`. Permintaan dicatat `password_reset_diminta` (tanpa email/token).
+- Email reset tidak lewat `email_outbox` (memuat token). Gagal kirim → dicatat (kode saja); pengguna meminta ulang.
+- Tanpa SMTP atau `APP_ORIGIN`: halaman menampilkan "hubungi superadmin", API 503, tidak ada token dibuat. Jalur lama tetap:
+  superadmin reset di `/admin/akun/<id>` atau `npm run admin:create -- --reset-password <email>`.
 
 ## Anggota
 
@@ -126,7 +174,15 @@ Email: `lib/mailer.ts` mendefinisikan antarmuka `Mailer`; implementasi aktif NOO
   CSV peserta aman; XSS berita/kegiatan ter-escape.
 - `npm run test:db` → kasus R8 terhadap MySQL (peserta publik → daftar admin, hapus ditolak, slug unik, Terbit vs Draft, transisi invoice,
   penghitung, audit). Butuh MySQL lokal.
-- `npm run test:admin` (server berjalan) → proteksi 28 halaman, aksi tanpa sesi/asal asing, ekspor anggota & peserta 401/405/503;
+- R15: `tests/mail.unit.test.ts` (isi email, header-injection, konfigurasi, kirim ke SMTP tiruan `tests/helpers/fake-smtp.mjs`,
+  akses rute) dan `npm run test:db` bagian R15 (setujui/tolak → email, SMTP mati → failed → flush → sent, Kirim ulang + audit,
+  retensi, NOOP, reset token benar/salah/lemah/kedaluwarsa/dipakai ulang/paralel, sesi dicabut, log tanpa alamat/token);
+  `npm run e2e` bagian (j) lewat server + browser.
+- R16: `tests/upload.unit.test.ts` (multipart, magic bytes, polyglot, konfigurasi UPLOAD_DIR, nama aman, rute statis),
+  `npm run test:db` bagian R16 (unggah → temp → tautan sekali pakai, enumerasi email, baca admin + audit, berkas diubah,
+  purge temp/yatim/retensi, kuota, tanpa UPLOAD_DIR, log), `npm run test:api` (kasus HTTP unggah), `npm run e2e` bagian (k)
+  (formulir + berkas di browser → admin "Lihat bukti" → Setujui; akses tanpa sesi/peran; berkas palsu → kirim tanpa berkas).
+- `npm run test:admin` (server berjalan) → proteksi 29 halaman, aksi tanpa sesi/asal asing, ekspor anggota & peserta 401/405/503;
   bagian DB (R7 + R8: peran, XSS, peserta, CSV, berita publik) butuh MySQL lokal.
 - `npm run test:e2e-admin` (R7) dan `npm run test:e2e-admin-content` (R8) → browser headless via CDP (`scripts/cdp-browser.mjs`):
   berita Terbit → `/api/public/news` + detail; Draft tidak; kegiatan → POST peserta publik → daftar admin; CSV; hapus ditolak. Butuh MySQL lokal.

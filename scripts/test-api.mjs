@@ -463,6 +463,131 @@ async function main() {
     record('POST valid tanpa DB -> 503 JSON (bukan sukses palsu)', isErr(r, 503), `status ${r.status}`)
   }
 
+  // --- R16: unggah bukti bayar (POST /api/public/uploads, multipart) ---
+  const uploadedIds = []
+  {
+    const fx = await import('../tests/helpers/upload-fixtures.mjs')
+    const up = (data, { filename = 'bukti.png', contentType = 'image/png', headers = {}, ip } = {}) => {
+      const form = fx.fileForm(data, { filename, contentType })
+      return req('POST', '/api/public/uploads', {
+        body: form.body,
+        raw: true,
+        ip,
+        headers: { origin: ORIGIN, 'content-type': form.contentType, ...headers },
+      })
+    }
+    const foreign = await up(fx.makePng(), { headers: { origin: 'https://evil.example' } })
+    record('R16 unggah: Origin asing -> 403', isErr(foreign, 403), `status ${foreign.status}`)
+    {
+      const form = fx.fileForm(fx.makePng())
+      const noOrigin = await req('POST', '/api/public/uploads', { body: form.body, raw: true, headers: { 'content-type': form.contentType } })
+      record('R16 unggah: tanpa Origin -> 403', isErr(noOrigin, 403), `status ${noOrigin.status}`)
+    }
+    const get = await req('GET', '/api/public/uploads')
+    record('R16 unggah: GET -> 405 + Allow', isErr(get, 405) && /POST/.test(get.headers.get('allow') || ''), `status ${get.status}`)
+
+    const first = await up(fx.makePng(), { filename: '"><img src=x onerror=alert(1)>../../a\u0000.png' })
+    if (first.status === 503) {
+      record('R16 unggah: tanpa UPLOAD_DIR -> 503 JSON jujur', isErr(first, 503), first.json && first.json.error)
+      skip('R16 unggah: jenis/ukuran/polyglot/rate limit/tautan pendaftaran', 'server tanpa UPLOAD_DIR (unggah nonaktif)')
+    } else {
+      const okId = first.json && first.json.ok === true && /^[0-9a-f]{32}$/.test(first.json.id || '')
+      record('R16 unggah PNG sah -> 200 {ok,id 32 hex}; nama berkas jahat tidak digemakan', first.status === 200 && okId && !/img|onerror|\.\./.test(first.text), `status ${first.status}`)
+      if (okId) uploadedIds.push(first.json.id)
+      const pdf = await up(fx.makePdf(), { filename: 'bukti.pdf', contentType: 'application/pdf' })
+      record('R16 unggah PDF sah -> 200', pdf.status === 200 && pdf.json?.ok === true, `status ${pdf.status}`)
+      if (pdf.json?.id) uploadedIds.push(pdf.json.id)
+      const html = await up(fx.HTML_DOC, { filename: 'gambar.png', contentType: 'image/png' })
+      record('R16 ekstensi palsu: .png berisi HTML -> 415', isErr(html, 415), `status ${html.status}`)
+      const exe = await up(fx.EXE_STUB, { filename: 'bukti.png', contentType: 'image/png' })
+      record('R16 mime palsu: EXE berlabel image/png -> 415', isErr(exe, 415), `status ${exe.status}`)
+      const txt = await up(Buffer.from('teks biasa'), { filename: 'bukti.jpg', contentType: 'image/jpeg' })
+      record('R16 teks berlabel .jpg -> 415', isErr(txt, 415), `status ${txt.status}`)
+      const poly = await up(fx.PNG_HTML_POLYGLOT)
+      const poly2 = await up(fx.PNG_WITH_SCRIPT)
+      record('R16 polyglot sederhana (PNG+HTML, PNG berisi <script>) -> 415', isErr(poly, 415) && isErr(poly2, 415), `${poly.status}/${poly2.status}`)
+      const pdfJs = await up(fx.makePdf({ extra: '<< /S /JavaScript /JS (app.alert(1)) >>' }), { filename: 'a.pdf', contentType: 'application/pdf' })
+      record('R16 PDF dengan /JavaScript -> 415', isErr(pdfJs, 415), `status ${pdfJs.status}`)
+      const big = await up(fx.makeBigPng(2 * 1024 * 1024 + 100))
+      record('R16 berkas > 2 MB -> 413', isErr(big, 413), `status ${big.status}`)
+      {
+        const lim = 2 * 1024 * 1024 + 16 * 1024
+        let sent = 0
+        const stream = new ReadableStream({
+          pull(c) {
+            if (sent > lim * 3) return c.close()
+            sent += 64 * 1024
+            c.enqueue(new Uint8Array(64 * 1024))
+          },
+        })
+        let st = 0
+        try {
+          const r = await req('POST', '/api/public/uploads', {
+            body: stream,
+            raw: true,
+            headers: { origin: ORIGIN, 'content-type': 'multipart/form-data; boundary=abc' },
+          })
+          st = r.status
+        } catch {
+          st = -1 // koneksi diputus server saat klien masih mengirim: juga berarti tidak dibaca penuh
+        }
+        record('R16 badan chunked tanpa Content-Length > batas -> 413 (dibaca streaming)', st === 413 || st === -1, `status ${st}`)
+      }
+      {
+        const two = fx.buildMultipart([
+          { name: 'berkas', filename: 'a.png', contentType: 'image/png', data: fx.makePng() },
+          { name: 'berkas', filename: 'b.png', contentType: 'image/png', data: fx.makePng() },
+        ])
+        const r = await req('POST', '/api/public/uploads', { body: two.body, raw: true, headers: { origin: ORIGIN, 'content-type': two.contentType } })
+        record('R16 dua berkas dalam satu permintaan -> 400', isErr(r, 400), `status ${r.status}`)
+        const js = await req('POST', '/api/public/uploads', { body: '{}', raw: true, headers: { origin: ORIGIN, 'content-type': 'application/json' } })
+        record('R16 Content-Type bukan multipart -> 415', isErr(js, 415), `status ${js.status}`)
+      }
+      {
+        const ip = nextIp()
+        const a = await up(fx.makePng(), { ip })
+        const b = await up(fx.makePng(), { ip })
+        const c = await up(fx.makePng(), { ip })
+        for (const r of [a, b]) if (r.json?.id) uploadedIds.push(r.json.id)
+        record('R16 rate limit unggah per IP: ke-3 dalam semenit -> 429 + Retry-After', a.status === 200 && b.status === 200 && isErr(c, 429) && Number(c.headers.get('retry-after')) > 0, `${a.status}/${b.status}/${c.status}`)
+      }
+      if (dbUp && okId) {
+        const em = email('bukti')
+        const reg = await post('/api/public/registrations', {
+          nama: 'Pemohon Bukti',
+          email: em,
+          institusi: 'Institut Contoh',
+          tahun_daftar: year,
+          bukti_bayar_id: first.json.id,
+          persetujuan_privasi: true,
+        })
+        record('R16 pendaftaran dengan bukti_bayar_id -> 200 {ok:true}', reg.status === 200 && reg.text === '{"ok":true}', `status ${reg.status}`)
+        if (db) {
+          const n = await count(db, "SELECT COUNT(*) AS n FROM uploads u JOIN registrations r ON r.id = u.registration_id JOIN members m ON m.id = r.anggota_id WHERE u.id = ? AND u.status = 'linked' AND m.email = ?", [first.json.id, em])
+          record('R16 unggahan tertaut ke pendaftaran (DB)', n === 1, `${n} baris`)
+        } else skip('R16 unggahan tertaut ke pendaftaran (DB)', NODIRECT)
+        const again = await post('/api/public/registrations', {
+          nama: 'Pemohon Lain',
+          email: email('bukti-ulang'),
+          institusi: 'Institut Contoh',
+          tahun_daftar: year,
+          bukti_bayar_id: first.json.id,
+          persetujuan_privasi: true,
+        })
+        record('R16 bukti_bayar_id dipakai ulang -> 400 (jelas, tanpa detail internal)', isErr(again, 400) && /unggah ulang/.test(again.json.error), `status ${again.status}`)
+        const badFmt = await post('/api/public/registrations', {
+          nama: 'Pemohon Lain',
+          email: email('bukti-format'),
+          institusi: 'Institut Contoh',
+          tahun_daftar: year,
+          bukti_bayar_id: '../../etc/passwd',
+          persetujuan_privasi: true,
+        })
+        record('R16 bukti_bayar_id format salah -> 400', isErr(badFmt, 400, 'bukti_bayar_id tidak valid'), `status ${badFmt.status}`)
+      } else skip('R16 pendaftaran dengan bukti_bayar_id', NODB)
+    }
+  }
+
   // --- pemeriksaan global ---
   {
     const nonJson = allResponses.filter((r) => r.status !== 204 && r.method !== 'HEAD' && !(isJson(r) && r.json !== undefined))
@@ -475,7 +600,8 @@ async function main() {
     record('tanpa Set-Cookie & tanpa header CORS', cookies.length === 0, `${cookies.length} respons`)
     const leaky = allResponses.filter((r) => r.json && r.json.ok === false && /(sql|select|insert|stack|errno|ER_|members|registrations|at \w+ \()/i.test(r.json.error))
     record('pesan galat tanpa detail internal', leaky.length === 0, leaky.slice(0, 2).map((r) => r.json.error).join('; '))
-    const okEcho = allResponses.filter((r) => r.method === 'POST' && r.status === 200 && r.text !== '{"ok":true}')
+    // Pengecualian: POST /api/public/uploads sengaja mengembalikan id unggahan (kontrak R16).
+    const okEcho = allResponses.filter((r) => r.method === 'POST' && r.status === 200 && r.text !== '{"ok":true}' && r.path !== '/api/public/uploads')
     record('sukses POST tanpa id/gema data', okEcho.length === 0)
     const postCache = allResponses.filter((r) => r.method === 'POST' && r.headers.get('cache-control') !== 'no-store')
     record('POST & galat: Cache-Control no-store', postCache.length === 0, `${postCache.length} respons`)
@@ -486,6 +612,8 @@ async function main() {
     try {
       await db.query('DELETE FROM activity_participants WHERE email LIKE ?', [`%-${RUN}@${TEST_DOMAIN}`])
       await db.query('DELETE FROM members WHERE email LIKE ?', [`%-${RUN}@${TEST_DOMAIN}`]) // registrations ikut (CASCADE)
+      // Unggahan uji yang belum tertaut (berkasnya disapu `npm run uploads:purge` sebagai berkas yatim).
+      if (uploadedIds.length) await db.query(`DELETE FROM uploads WHERE id IN (${uploadedIds.map(() => '?').join(',')})`, uploadedIds)
       console.log('(data uji dihapus dari DB)')
     } catch (err) {
       console.log(`(gagal menghapus data uji: ${err && err.code})`)

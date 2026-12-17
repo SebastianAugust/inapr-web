@@ -20,6 +20,8 @@ export interface RegistrationValues {
   tahun?: string
   /** Hanya anggota; opsional. */
   bukti?: string
+  /** Hanya anggota; opsional (R16): id hasil POST /api/public/uploads. */
+  buktiId?: string
   /** Isi kolom jebakan apa adanya (manusia: ""). */
   honeypot: string
 }
@@ -37,6 +39,7 @@ export function buildRegistrationBody(kind: RegistrationKind, v: RegistrationVal
           institusi,
           tahun_daftar: Number(v.tahun),
           ...(v.bukti?.trim() ? { bukti_bayar: v.bukti.trim() } : {}),
+          ...(v.buktiId ? { bukti_bayar_id: v.buktiId } : {}),
           persetujuan_privasi: true,
         }
       : {

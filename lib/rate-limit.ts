@@ -192,3 +192,59 @@ export function limitPasswordChange(adminId: number, now?: number): LimitResult 
   if (!gp.__inaprPasswordChangeLimiter) gp.__inaprPasswordChangeLimiter = new SlidingWindowLimiter(PASSWORD_CHANGE_RULES, { maxKeys: 5_000 })
   return gp.__inaprPasswordChangeLimiter.hit(`pw:${adminId}`, now)
 }
+
+// ---------- lupa kata sandi admin (R15) ----------
+
+/** Permintaan tautan reset per IP: 5 / 15 menit dan 20 / jam. */
+export const RESET_REQUEST_IP_RULES: readonly Rule[] = [
+  { limit: 5, windowMs: 15 * MINUTE },
+  { limit: 20, windowMs: HOUR },
+]
+/** Permintaan tautan reset per email (di-hash; juga email tak dikenal): 3 / jam. */
+export const RESET_REQUEST_EMAIL_RULES: readonly Rule[] = [{ limit: 3, windowMs: HOUR }]
+/** Percobaan menyelesaikan reset (kirim token + kata sandi baru) per IP: 10 / 15 menit. */
+export const RESET_COMPLETE_IP_RULES: readonly Rule[] = [{ limit: 10, windowMs: 15 * MINUTE }]
+
+type ResetLimiters = { ip: SlidingWindowLimiter; email: SlidingWindowLimiter; complete: SlidingWindowLimiter }
+const gr = globalThis as typeof globalThis & { __inaprResetLimiters?: ResetLimiters }
+
+export function resetLimiters(): ResetLimiters {
+  if (!gr.__inaprResetLimiters) {
+    gr.__inaprResetLimiters = {
+      ip: new SlidingWindowLimiter(RESET_REQUEST_IP_RULES),
+      email: new SlidingWindowLimiter(RESET_REQUEST_EMAIL_RULES, { maxKeys: 20_000 }),
+      complete: new SlidingWindowLimiter(RESET_COMPLETE_IP_RULES),
+    }
+  }
+  return gr.__inaprResetLimiters
+}
+
+export function limitResetRequestIp(ip: string, now?: number): LimitResult {
+  return resetLimiters().ip.hit(`reset-ip:${ip}`, now)
+}
+
+export function limitResetRequestEmail(email: string, now?: number): LimitResult {
+  return resetLimiters().email.hit(`reset-email:${hashKey(email)}`, now)
+}
+
+export function limitResetCompleteIp(ip: string, now?: number): LimitResult {
+  return resetLimiters().complete.hit(`reset-done:${ip}`, now)
+}
+
+// ---------- unggah bukti bayar (R16) ----------
+
+/**
+ * Unggahan publik per IP: 2 / menit dan 5 / jam (lebih ketat dari POST pendaftaran, 5 / menit + 30 / jam).
+ * Dihitung setelah cek asal dan sebelum badan dibaca; unggahan yang ditolak validasi tetap dihitung.
+ */
+export const UPLOAD_IP_RULES: readonly Rule[] = [
+  { limit: 2, windowMs: MINUTE },
+  { limit: 5, windowMs: HOUR },
+]
+
+const gu = globalThis as typeof globalThis & { __inaprUploadLimiter?: SlidingWindowLimiter }
+
+export function limitUploadIp(ip: string, now?: number): LimitResult {
+  if (!gu.__inaprUploadLimiter) gu.__inaprUploadLimiter = new SlidingWindowLimiter(UPLOAD_IP_RULES)
+  return gu.__inaprUploadLimiter.hit(`upload-ip:${ip}`, now)
+}

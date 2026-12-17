@@ -6,11 +6,16 @@
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import os from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { connect, dbConfigFromEnv, runMigrations } from '../scripts/migrate.mjs'
+import { startFakeSmtp } from './helpers/fake-smtp.mjs'
+import * as fx from './helpers/upload-fixtures.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 for (const name of ['.env.local', '.env']) {
@@ -354,5 +359,528 @@ describe('integrasi MySQL', { skip }, () => {
     assert.deepEqual(await lib.idgen.updateNumberSetting('invoice', { pola: 'INV-[BULAN]-[NOMOR]' }, actor), { ok: false, code: 'invalid', field: 'pola' })
     const log = await audit.listAuditLog({ aksi: 'number_setting.update', adminId })
     assert.ok(log.ok && log.total >= 1)
+  })
+
+  // ---------- R15: antrean email + lupa kata sandi (SMTP TIRUAN lokal) ----------
+
+  describe('R15 email & reset kata sandi', () => {
+    type Smtp = Awaited<ReturnType<typeof startFakeSmtp>>
+    let smtp: Smtp
+    let deadPort = 0
+    const logs: string[] = []
+    const orig = { log: console.log, info: console.info, warn: console.warn, error: console.error }
+    let outbox: typeof import('../lib/email-outbox.ts')
+    let flows: typeof import('../lib/admin/flows.ts')
+    let reset: typeof import('../lib/auth/password-reset.ts')
+    const actor = () => ({ adminId, ip: null, superadmin: true })
+    const tasks: Promise<void>[] = []
+    const drain = async () => {
+      while (tasks.length) await tasks.shift()
+    }
+    const mailer = () => outbox.createOutboxMailer((t) => void tasks.push(t()))
+    const deps = () => ({ verify: lib.regs.verifyRegistration, mailer: mailer(), invalidate: () => {} })
+    const useSmtp = (port: number) => {
+      process.env.SMTP_HOST = '127.0.0.1'
+      process.env.SMTP_PORT = String(port)
+      process.env.SMTP_SECURE = 'false'
+      process.env.MAIL_FROM = 'INAPR Uji <noreply@contoh.test>'
+    }
+    const regIdOf = async (email: string) =>
+      Number(
+        (await lib.db.query<{ id: number }>('SELECT r.id FROM registrations r JOIN members m ON m.id = r.anggota_id WHERE m.email = ?', [email]))[0]
+          .id,
+      )
+    const outboxOf = async (email: string) =>
+      lib.db.query<{ id: number; status: string; percobaan: number; galat: string | null; jenis: string }>(
+        'SELECT id, status, percobaan, galat, jenis FROM email_outbox WHERE penerima = ? ORDER BY id',
+        [email],
+      )
+
+    before(async () => {
+      smtp = await startFakeSmtp()
+      const dead = await startFakeSmtp()
+      deadPort = dead.port
+      await dead.close()
+      useSmtp(smtp.port)
+      process.env.APP_ORIGIN = 'http://localhost:3999'
+      outbox = await import('../lib/email-outbox.ts')
+      flows = await import('../lib/admin/flows.ts')
+      reset = await import('../lib/auth/password-reset.ts')
+      const grab = (...a: unknown[]) => logs.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '))
+      console.log = console.info = console.warn = console.error = grab
+    })
+    after(async () => {
+      Object.assign(console, orig)
+      await smtp?.close()
+      for (const k of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'MAIL_FROM']) delete process.env[k]
+    })
+
+    test('setujui -> email antrean terkirim dengan Member ID', async () => {
+      await lib.regs.submitRegistration(reg('email-setuju@contoh.test', 'Penerima Setuju'))
+      const st = await flows.approveRegistrationFlow(deps(), actor(), { id: String(await regIdOf('email-setuju@contoh.test')) })
+      assert.equal(st.status, 'ok')
+      await drain()
+      const memberId = st.data?.member_id ?? ''
+      assert.match(memberId, /^INAPR-/)
+      const got = await smtp.waitFor((m: { rcptTo: string[] }) => m.rcptTo.includes('email-setuju@contoh.test'))
+      assert.ok(got && got.text.includes(memberId) && got.text.includes('Penerima Setuju'))
+      const rows = await outboxOf('email-setuju@contoh.test')
+      assert.equal(rows.length, 1)
+      assert.equal(rows[0].status, 'sent')
+      assert.equal(rows[0].jenis, 'member_approved')
+    })
+
+    test('tolak -> email memuat alasan', async () => {
+      await lib.regs.submitRegistration(reg('email-tolak@contoh.test', 'Penerima Tolak'))
+      const st = await flows.rejectRegistrationFlow(deps(), actor(), {
+        id: String(await regIdOf('email-tolak@contoh.test')),
+        alasan: 'Bukti bayar <tidak> terbaca',
+      })
+      assert.equal(st.status, 'ok')
+      await drain()
+      const got = await smtp.waitFor((m: { rcptTo: string[] }) => m.rcptTo.includes('email-tolak@contoh.test'))
+      assert.ok(got && got.text.includes('Bukti bayar <tidak> terbaca'))
+      assert.ok(got.raw.includes('&lt;tidak&gt;') || got.text.includes('&lt;tidak&gt;'), 'HTML ter-escape')
+      assert.equal((await outboxOf('email-tolak@contoh.test'))[0].status, 'sent')
+    })
+
+    test('SMTP mati -> aksi admin tetap sukses, antrean failed; flush setelah hidup -> sent', async () => {
+      await lib.regs.submitRegistration(reg('email-mati@contoh.test', 'Penerima Mati'))
+      useSmtp(deadPort)
+      const st = await flows.approveRegistrationFlow(deps(), actor(), { id: String(await regIdOf('email-mati@contoh.test')) })
+      assert.equal(st.status, 'ok', 'aksi admin tidak gagal karena email')
+      await drain()
+      let rows = await outboxOf('email-mati@contoh.test')
+      assert.equal(rows[0].status, 'failed')
+      assert.equal(rows[0].percobaan, 1)
+      assert.match(String(rows[0].galat), /^[A-Z][A-Z0-9_]+( \d{3})?$/)
+      useSmtp(smtp.port)
+      const report = await outbox.flushOutbox()
+      assert.ok(report.smtp && report.terkirim >= 1 && report.gagal === 0)
+      rows = await outboxOf('email-mati@contoh.test')
+      assert.equal(rows[0].status, 'sent')
+      assert.ok(await smtp.waitFor((m: { rcptTo: string[] }) => m.rcptTo.includes('email-mati@contoh.test')))
+      // Flush kedua: tidak mengirim ulang yang sudah sent.
+      const n = smtp.messages.length
+      await outbox.flushOutbox()
+      assert.equal(smtp.messages.length, n)
+    })
+
+    test('kirim ulang manual (superadmin): failed -> sent + audit; sent ditolak', async () => {
+      await lib.regs.submitRegistration(reg('email-ulang@contoh.test', 'Penerima Ulang'))
+      useSmtp(deadPort)
+      await flows.approveRegistrationFlow(deps(), actor(), { id: String(await regIdOf('email-ulang@contoh.test')) })
+      await drain()
+      const [row] = await outboxOf('email-ulang@contoh.test')
+      assert.equal(row.status, 'failed')
+      assert.equal((await outbox.resendOutboxEmail(row.id, actor())).ok, true, 'gagal lagi tetap ok:true (status failed)')
+      useSmtp(smtp.port)
+      assert.deepEqual(await outbox.resendOutboxEmail(row.id, actor()), { ok: true, status: 'sent', galat: null })
+      assert.deepEqual(await outbox.resendOutboxEmail(row.id, actor()), { ok: false, code: 'already_sent' })
+      assert.deepEqual(await outbox.resendOutboxEmail(999999, actor()), { ok: false, code: 'not_found' })
+      const audit = await lib.db.query<{ detail: string }>("SELECT detail FROM audit_log WHERE aksi = 'email.resend' AND entitas_id = ?", [String(row.id)])
+      assert.equal(audit.length, 2)
+      assert.ok(audit.every((a) => !a.detail.includes('@')))
+      const list = await outbox.listOutbox({ status: 'sent' })
+      assert.ok(list.ok && list.items.length >= 1)
+      if (list.ok) {
+        const json = JSON.stringify(list.items)
+        assert.ok(!json.includes('email-ulang@contoh.test') && json.includes('em***@contoh.test'), 'penerima disamarkan')
+        assert.ok(list.items.every((i) => !('isi' in i) && !('isi_html' in i)), 'tanpa isi')
+      }
+    })
+
+    test('header-injection lewat nama (langsung di DB) tidak menambah penerima/header', async () => {
+      const m = await lib.db.run(
+        "INSERT INTO members (nama, email, institusi, tahun_daftar, status) VALUES (?, 'email-inject@contoh.test', 'X', ?, 'Pending')",
+        ['Jahat\r\nBcc: korban@contoh.test\r\nSubject: palsu', year],
+      )
+      const r = await lib.db.run("INSERT INTO registrations (anggota_id, status, persetujuan_privasi_at) VALUES (?, 'Pending', UTC_TIMESTAMP())", [m.insertId])
+      await flows.rejectRegistrationFlow(deps(), actor(), { id: String(r.insertId), alasan: 'x\r\nBcc: korban2@contoh.test' })
+      await drain()
+      const got = await smtp.waitFor((x: { rcptTo: string[] }) => x.rcptTo.includes('email-inject@contoh.test'))
+      assert.ok(got)
+      assert.deepEqual(got.rcptTo, ['email-inject@contoh.test'])
+      assert.equal(got.headers.bcc, undefined)
+      assert.equal(got.headers.subject.length, 1)
+      assert.ok(!smtp.messages.some((x: { rcptTo: string[] }) => x.rcptTo.some((a) => a.startsWith('korban'))))
+    })
+
+    test('tanpa SMTP_HOST -> NOOP: tidak ada baris antrean', async () => {
+      delete process.env.SMTP_HOST
+      await lib.regs.submitRegistration(reg('email-noop@contoh.test', 'Penerima Noop'))
+      const st = await flows.approveRegistrationFlow(deps(), actor(), { id: String(await regIdOf('email-noop@contoh.test')) })
+      assert.equal(st.status, 'ok')
+      assert.equal((await outboxOf('email-noop@contoh.test')).length, 0)
+      assert.ok(logs.some((l) => l.includes('email dilewati')))
+      useSmtp(smtp.port)
+    })
+
+    test('retensi: sent > 30 hari dihapus', async () => {
+      await lib.db.run(
+        "INSERT INTO email_outbox (jenis, penerima, subjek, isi, status, sent_at) VALUES ('member_approved', 'lama@contoh.test', 's', 'i', 'sent', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 31 DAY)), ('member_approved', 'baru@contoh.test', 's', 'i', 'sent', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 29 DAY))",
+      )
+      assert.ok((await outbox.purgeSentEmails()) >= 1)
+      assert.equal((await outboxOf('lama@contoh.test')).length, 0)
+      assert.equal((await outboxOf('baru@contoh.test')).length, 1)
+    })
+
+    test('reset kata sandi: token benar/salah/kedaluwarsa/dipakai-ulang, sesi dicabut', async () => {
+      const tokenFrom = async (since: number) => {
+        const got = await smtp.waitFor(
+          (x: { rcptTo: string[]; text: string }) => smtp.messages.indexOf(x as never) >= since && x.rcptTo.includes('admin@contoh.test'),
+        )
+        return /\/admin\/atur-ulang\/([A-Za-z0-9_-]{43})/.exec(got?.text ?? '')?.[1] ?? ''
+      }
+      // Email tak dikenal: tanpa tautan/email.
+      const n0 = smtp.messages.length
+      assert.equal((await reset.requestPasswordReset('tidak-ada@contoh.test', { ip: null })).deliver, null)
+      await lib.db.run("UPDATE admins SET aktif = 0 WHERE id = ?", [adminId])
+      assert.equal((await reset.requestPasswordReset('admin@contoh.test', { ip: null })).deliver, null, 'akun nonaktif: tanpa tautan')
+      await lib.db.run("UPDATE admins SET aktif = 1 WHERE id = ?", [adminId])
+      assert.equal(smtp.messages.length, n0)
+
+      const r1 = await reset.requestPasswordReset('admin@contoh.test', { ip: '203.0.113.9' })
+      assert.ok(r1.deliver)
+      await r1.deliver?.()
+      const t1 = await tokenFrom(n0)
+      assert.equal(t1.length, 43)
+      assert.ok(await smtp.waitFor((x: { text: string }) => x.text.includes('http://localhost:3999/admin/atur-ulang/')))
+      const [stored] = await lib.db.query<{ token_hash: string }>('SELECT token_hash FROM admin_password_resets WHERE admin_id = ?', [adminId])
+      assert.equal(stored.token_hash, reset.hashResetToken(t1))
+      assert.notEqual(stored.token_hash, t1, 'hanya hash yang disimpan')
+
+      assert.equal(await reset.isResetTokenValid(t1), true)
+      assert.equal(await reset.isResetTokenValid('x'.repeat(43)), false)
+      assert.deepEqual(await reset.completePasswordReset('x'.repeat(43), 'Kuda-Biru-Lompat-77', 'Kuda-Biru-Lompat-77', { ip: null }), {
+        ok: false,
+        code: 'invalid_token',
+      })
+      const weak = await reset.completePasswordReset(t1, 'password123', 'password123', { ip: null })
+      assert.equal(weak.ok, false)
+      assert.equal(await reset.isResetTokenValid(t1), true, 'kata sandi lemah tidak memakai token')
+      const mism = await reset.completePasswordReset(t1, 'Kuda-Biru-Lompat-77', 'beda', { ip: null })
+      assert.ok(!mism.ok && mism.code === 'invalid' && mism.field === 'konfirmasi')
+
+      await lib.db.run(
+        "INSERT INTO admin_sessions (admin_id, token_hash, kedaluwarsa, dibuat) VALUES (?, REPEAT('a', 64), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP()), (?, REPEAT('b', 64), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())",
+        [adminId, adminId],
+      )
+      await lib.db.run('UPDATE admins SET gagal_login = 3, terkunci_sampai = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE) WHERE id = ?', [adminId])
+      // Dua penyelesaian bersamaan dengan token sama: tepat satu berhasil.
+      const both = await Promise.all([
+        reset.completePasswordReset(t1, 'Kuda-Biru-Lompat-77', 'Kuda-Biru-Lompat-77', { ip: null }),
+        reset.completePasswordReset(t1, 'Kuda-Biru-Lompat-77', 'Kuda-Biru-Lompat-77', { ip: null }),
+      ])
+      assert.equal(both.filter((r) => r.ok).length, 1)
+      const done = both.find((r) => r.ok)
+      assert.ok(done && done.ok && done.sesiDicabut === 2)
+      const [sess] = await lib.db.query<{ n: number }>('SELECT COUNT(*) AS n FROM admin_sessions WHERE admin_id = ?', [adminId])
+      assert.equal(Number(sess.n), 0, 'semua sesi dicabut')
+      const [adm] = await lib.db.query<{ kata_sandi_hash: string; gagal_login: number; terkunci_sampai: Date | null }>(
+        'SELECT kata_sandi_hash, gagal_login, terkunci_sampai FROM admins WHERE id = ?',
+        [adminId],
+      )
+      const pw = await import('../lib/auth/password.ts')
+      assert.ok(await pw.verifyPassword('Kuda-Biru-Lompat-77', adm.kata_sandi_hash))
+      assert.equal(Number(adm.gagal_login), 0)
+      assert.equal(adm.terkunci_sampai, null)
+      assert.deepEqual(await reset.completePasswordReset(t1, 'Kuda-Biru-Lompat-78', 'Kuda-Biru-Lompat-78', { ip: null }), {
+        ok: false,
+        code: 'invalid_token',
+      })
+      const audit = await lib.db.query<{ detail: string }>("SELECT detail FROM audit_log WHERE aksi LIKE 'password_reset%' ORDER BY id")
+      assert.ok(audit.length >= 4)
+      assert.ok(audit.every((a) => !a.detail.includes('@') && !a.detail.includes(t1)))
+
+      // Kedaluwarsa (> 30 menit).
+      const n1 = smtp.messages.length
+      const r2 = await reset.requestPasswordReset('admin@contoh.test', { ip: null })
+      await r2.deliver?.()
+      const t2 = await tokenFrom(n1)
+      assert.notEqual(t2, t1)
+      await lib.db.run('UPDATE admin_password_resets SET kedaluwarsa = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE token_hash = ?', [
+        reset.hashResetToken(t2),
+      ])
+      assert.equal(await reset.isResetTokenValid(t2), false)
+      assert.deepEqual(await reset.completePasswordReset(t2, 'Kuda-Biru-Lompat-79', 'Kuda-Biru-Lompat-79', { ip: null }), {
+        ok: false,
+        code: 'invalid_token',
+      })
+      // Permintaan baru membatalkan token lama yang belum dipakai.
+      const n2 = smtp.messages.length
+      await (await reset.requestPasswordReset('admin@contoh.test', { ip: null })).deliver?.()
+      const t3 = await tokenFrom(n2)
+      await (await reset.requestPasswordReset('admin@contoh.test', { ip: null })).deliver?.()
+      assert.equal(await reset.isResetTokenValid(t3), false, 'token lama batal setelah permintaan baru')
+    })
+
+    test('log selama R15 tidak memuat alamat email maupun token', () => {
+      const all = logs.join('\n')
+      assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(all), 'tidak ada alamat email di log')
+      assert.ok(!/atur-ulang\/[A-Za-z0-9_-]{43}/.test(all), 'tidak ada token di log')
+    })
+  })
+
+  describe('R16 unggah bukti bayar', () => {
+    let up: typeof import('../lib/uploads.ts')
+    let routes: typeof import('../lib/upload-routes.ts')
+    let dir = ''
+    const logs: string[] = []
+    const orig = { log: console.log, info: console.info, warn: console.warn, error: console.error }
+    const actor = () => ({ adminId, ip: '127.0.0.1' })
+    const ORIGIN = 'http://localhost:3999'
+    let ipSeq = 0
+    const postFile = (data: Buffer, opts: { filename?: string; contentType?: string; origin?: string | null } = {}) => {
+      const form = fx.fileForm(data, { filename: opts.filename ?? 'bukti.png', contentType: opts.contentType ?? 'image/png' })
+      const headers: Record<string, string> = { 'content-type': form.contentType, 'x-forwarded-for': `10.16.0.${++ipSeq}` }
+      if (opts.origin !== null) headers.origin = opts.origin ?? ORIGIN
+      return routes.postUpload(new Request(`${ORIGIN}/api/public/uploads`, { method: 'POST', headers, body: form.body }))
+    }
+    const uploadOk = async (data: Buffer = fx.makePng(), filename?: string) => {
+      const res = await postFile(data, { filename })
+      assert.equal(res.status, 200)
+      const body = (await res.json()) as { ok: boolean; id: string }
+      assert.equal(body.ok, true)
+      assert.match(body.id, /^[0-9a-f]{32}$/)
+      return body.id
+    }
+    const row = async (id: string) =>
+      (await lib.db.query<{ id: string; path: string; mime: string; ukuran: number; sha256: string; status: string; registration_id: number | null }>(
+        'SELECT id, path, mime, ukuran, sha256, status, registration_id FROM uploads WHERE id = ?',
+        [id],
+      ))[0]
+    const regIdOf = async (email: string) =>
+      Number(
+        (await lib.db.query<{ id: number }>('SELECT r.id FROM registrations r JOIN members m ON m.id = r.anggota_id WHERE m.email = ?', [email]))[0]
+          ?.id ?? 0,
+      )
+
+    before(async () => {
+      dir = await mkdtemp(path.join(os.tmpdir(), 'inapr-upl-test-'))
+      process.env.UPLOAD_DIR = dir
+      process.env.APP_ORIGIN = ORIGIN
+      up = await import('../lib/uploads.ts')
+      routes = await import('../lib/upload-routes.ts')
+      const grab = (...a: unknown[]) => logs.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '))
+      console.log = console.info = console.warn = console.error = grab
+    })
+    after(async () => {
+      Object.assign(console, orig)
+      delete process.env.UPLOAD_DIR
+      delete process.env.UPLOAD_MAX_TEMP_FILES
+      if (dir) await rm(dir, { recursive: true, force: true })
+    })
+
+    test('unggah PNG/JPEG/PDF sah -> temp, nama acak di UPLOAD_DIR, mime & sha256 dari server', async () => {
+      for (const [data, mime, ext] of [
+        [fx.makePng(), 'image/png', 'png'],
+        [fx.makeJpeg(), 'image/jpeg', 'jpg'],
+        [fx.makePdf(), 'application/pdf', 'pdf'],
+      ] as const) {
+        const id = await uploadOk(data, '../../nama-asli-rahasia.exe')
+        const r = await row(id)
+        assert.equal(r.status, 'temp')
+        assert.equal(r.mime, mime)
+        assert.equal(Number(r.ukuran), data.length)
+        assert.equal(r.sha256, createHash('sha256').update(data).digest('hex'))
+        assert.equal(r.path, `${id.slice(0, 2)}/${id}.${ext}`)
+        assert.ok((await readFile(path.join(dir, ...r.path.split('/')))).equals(data))
+      }
+      const names = (await readdir(dir, { recursive: true })).map(String)
+      assert.ok(!names.some((n) => /nama-asli|\.exe|\.part/.test(n)), 'nama asli tidak dipakai')
+    })
+
+    test('ditolak: asal salah/tanpa asal 403, jenis palsu 415, polyglot 415, banyak berkas 400, > 2 MB 413', async () => {
+      assert.equal((await postFile(fx.makePng(), { origin: 'https://evil.example' })).status, 403)
+      assert.equal((await postFile(fx.makePng(), { origin: null })).status, 403)
+      assert.equal((await postFile(fx.HTML_DOC, { filename: 'x.png' })).status, 415)
+      assert.equal((await postFile(fx.EXE_STUB, { filename: 'x.png', contentType: 'image/png' })).status, 415)
+      assert.equal((await postFile(fx.PNG_HTML_POLYGLOT)).status, 415)
+      assert.equal((await postFile(fx.PNG_WITH_SCRIPT)).status, 415)
+      const two = fx.buildMultipart([
+        { name: 'berkas', filename: 'a.png', data: fx.makePng() },
+        { name: 'berkas', filename: 'b.png', data: fx.makePng() },
+      ])
+      const r2 = await routes.postUpload(
+        new Request(`${ORIGIN}/api/public/uploads`, {
+          method: 'POST',
+          headers: { 'content-type': two.contentType, origin: ORIGIN, 'x-forwarded-for': '10.16.1.1' },
+          body: two.body,
+        }),
+      )
+      assert.equal(r2.status, 400)
+      assert.equal((await postFile(fx.makeBigPng(2 * 1024 * 1024 + 50))).status, 413)
+      const json = await routes.postUpload(
+        new Request(`${ORIGIN}/api/public/uploads`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: ORIGIN, 'x-forwarded-for': '10.16.1.2' },
+          body: '{}',
+        }),
+      )
+      assert.equal(json.status, 415)
+      assert.equal(json.headers.get('set-cookie'), null)
+      assert.equal(json.headers.get('access-control-allow-origin'), null)
+    })
+
+    test('rate limit per IP: unggahan ke-3 dalam semenit -> 429', async () => {
+      const send = () => {
+        const form = fx.fileForm(fx.makePng())
+        return routes.postUpload(
+          new Request(`${ORIGIN}/api/public/uploads`, {
+            method: 'POST',
+            headers: { 'content-type': form.contentType, origin: ORIGIN, 'x-forwarded-for': '10.16.9.9' },
+            body: form.body,
+          }),
+        )
+      }
+      assert.equal((await send()).status, 200)
+      assert.equal((await send()).status, 200)
+      const third = await send()
+      assert.equal(third.status, 429)
+      assert.ok(Number(third.headers.get('retry-after')) > 0)
+    })
+
+    test('tautan ke pendaftaran: sekali pakai, id asing/kedaluwarsa ditolak, email duplikat tidak menautkan', async () => {
+      const id = await uploadOk()
+      const r1 = await lib.regs.submitRegistration({ ...reg('bukti1@contoh.test'), bukti_bayar_id: id })
+      assert.deepEqual(r1, { ok: true, duplicate: false })
+      const linked = await row(id)
+      assert.equal(linked.status, 'linked')
+      assert.equal(Number(linked.registration_id), await regIdOf('bukti1@contoh.test'))
+
+      // Dipakai ulang / acak -> invalid_upload, TIDAK ada pendaftaran baru.
+      assert.deepEqual(await lib.regs.submitRegistration({ ...reg('bukti2@contoh.test'), bukti_bayar_id: id }), { ok: false, code: 'invalid_upload' })
+      assert.deepEqual(await lib.regs.submitRegistration({ ...reg('bukti2@contoh.test'), bukti_bayar_id: 'f'.repeat(32) }), {
+        ok: false,
+        code: 'invalid_upload',
+      })
+      assert.equal(await regIdOf('bukti2@contoh.test'), 0)
+      // Email lama + id asing -> jawaban SAMA dengan email baru + id asing (tidak membocorkan email terdaftar).
+      assert.deepEqual(await lib.regs.submitRegistration({ ...reg('bukti1@contoh.test'), bukti_bayar_id: 'e'.repeat(32) }), {
+        ok: false,
+        code: 'invalid_upload',
+      })
+
+      // Kedaluwarsa (> 24 jam).
+      const old = await uploadOk()
+      await lib.db.run('UPDATE uploads SET created_at = UTC_TIMESTAMP() - INTERVAL 25 HOUR WHERE id = ?', [old])
+      assert.deepEqual(await lib.regs.submitRegistration({ ...reg('bukti3@contoh.test'), bukti_bayar_id: old }), { ok: false, code: 'invalid_upload' })
+
+      // Email duplikat: sukses generik, unggahan tidak ditautkan dan tidak bisa dipakai lagi.
+      const dup = await uploadOk()
+      assert.deepEqual(await lib.regs.submitRegistration({ ...reg('bukti1@contoh.test'), bukti_bayar_id: dup }), { ok: true, duplicate: true })
+      assert.equal(await row(dup), undefined)
+      assert.deepEqual(await lib.regs.submitRegistration({ ...reg('bukti4@contoh.test'), bukti_bayar_id: dup }), { ok: false, code: 'invalid_upload' })
+
+      // Tanpa bukti_bayar_id: perilaku lama (URL) tetap jalan.
+      assert.deepEqual(await lib.regs.submitRegistration({ ...reg('bukti5@contoh.test'), bukti_bayar: 'https://example.org/bukti' }), {
+        ok: true,
+        duplicate: false,
+      })
+    })
+
+    test('admin membaca berkas tertaut -> isi sama + audit upload.view/download; temp & berkas diubah -> not_found', async () => {
+      const data = fx.makePng({ rgb: [1, 2, 3] })
+      const id = await uploadOk(data)
+      await lib.regs.submitRegistration({ ...reg('bukti-baca@contoh.test'), bukti_bayar_id: id })
+      const regId = await regIdOf('bukti-baca@contoh.test')
+      const r = await up.readUploadForAdmin(id, actor())
+      assert.ok(r.ok)
+      if (r.ok) {
+        assert.ok(r.data.equals(data))
+        assert.equal(r.mime, 'image/png')
+        assert.equal(r.registrationId, regId)
+      }
+      await up.readUploadForAdmin(id, actor(), { download: true })
+      const audit = await lib.db.query<{ aksi: string; entitas_id: string; detail: string | null; admin_id: number }>(
+        "SELECT aksi, entitas_id, detail, admin_id FROM audit_log WHERE entitas = 'uploads' AND entitas_id = ? ORDER BY id",
+        [id],
+      )
+      assert.deepEqual(
+        audit.map((a) => [a.aksi, a.entitas_id, a.detail, Number(a.admin_id)]),
+        [
+          ['upload.view', id, `pendaftaran ${regId}`, adminId],
+          ['upload.download', id, `pendaftaran ${regId}`, adminId],
+        ],
+      )
+      const list = await up.listUploadsForRegistration(regId)
+      assert.ok(list.ok && list.items.length === 1 && list.items[0].id === id)
+
+      const temp = await uploadOk()
+      assert.deepEqual(await up.readUploadForAdmin(temp, actor()), { ok: false, code: 'not_found' })
+      assert.deepEqual(await up.readUploadForAdmin('0'.repeat(32), actor()), { ok: false, code: 'not_found' })
+      assert.deepEqual(await up.readUploadForAdmin('../../etc/passwd', actor()), { ok: false, code: 'not_found' })
+
+      // Berkas di disk diganti (ukuran sama, isi beda) -> tidak disajikan.
+      const rr = await row(id)
+      const abs = path.join(dir, ...rr.path.split('/'))
+      const tampered = Buffer.from(data)
+      tampered[tampered.length - 20] ^= 0xff
+      await writeFile(abs, tampered)
+      assert.deepEqual(await up.readUploadForAdmin(id, actor()), { ok: false, code: 'not_found' })
+    })
+
+    test('purge: temp > 24 jam dihapus; berkas yatim (pendaftaran dihapus) dihapus; retensi opsional', async () => {
+      const stale = await uploadOk()
+      const fresh = await uploadOk()
+      await lib.db.run('UPDATE uploads SET created_at = UTC_TIMESTAMP() - INTERVAL 25 HOUR WHERE id = ?', [stale])
+      const staleRow = await row(stale)
+
+      const gone = await uploadOk()
+      await lib.regs.submitRegistration({ ...reg('bukti-hapus@contoh.test'), bukti_bayar_id: gone })
+      const goneRow = await row(gone)
+      await lib.db.run('DELETE FROM members WHERE email = ?', ['bukti-hapus@contoh.test']) // CASCADE: registrations -> uploads
+      assert.equal(await row(gone), undefined)
+
+      const kept = await uploadOk()
+      await lib.regs.submitRegistration({ ...reg('bukti-retensi@contoh.test'), bukti_bayar_id: kept })
+      const keptRow = await row(kept)
+      const r = await up.purgeUploads({ orphanMinAgeMs: 0, retentionDays: null })
+      assert.ok(r.tempDihapus >= 1)
+      assert.ok(r.yatimDihapus >= 1)
+      assert.equal(await row(stale), undefined)
+      assert.ok(await row(fresh))
+      assert.equal(existsSync(path.join(dir, ...staleRow.path.split('/'))), false)
+      assert.equal(existsSync(path.join(dir, ...goneRow.path.split('/'))), false)
+      assert.equal(existsSync(path.join(dir, ...keptRow.path.split('/'))), true)
+
+      // Retensi: hanya pendaftaran yang sudah diputuskan dan lebih tua dari N hari.
+      const regId = await regIdOf('bukti-retensi@contoh.test')
+      const r1 = await up.purgeUploads({ orphanMinAgeMs: 0, retentionDays: 1 })
+      assert.equal(r1.retensiDihapus, 0, 'masih Pending -> tidak dihapus')
+      await lib.db.run("UPDATE registrations SET status = 'Rejected', alasan_penolakan = 'uji', updated_at = UTC_TIMESTAMP() - INTERVAL 3 DAY WHERE id = ?", [regId])
+      const r2 = await up.purgeUploads({ orphanMinAgeMs: 0, retentionDays: 1 })
+      assert.equal(r2.retensiDihapus, 1)
+      assert.equal(await row(kept), undefined)
+      assert.equal(existsSync(path.join(dir, ...keptRow.path.split('/'))), false)
+      const [a] = await lib.db.query<{ n: number }>("SELECT COUNT(*) AS n FROM audit_log WHERE aksi = 'upload.retensi'")
+      assert.equal(Number(a.n), 1)
+    })
+
+    test('kuota unggahan tak tertaut penuh -> 503; tanpa UPLOAD_DIR -> 503 tanpa menyimpan', async () => {
+      process.env.UPLOAD_MAX_TEMP_FILES = '1'
+      await uploadOk().catch(() => {}) // pastikan ada >= 1 temp
+      const full = await postFile(fx.makePng())
+      assert.equal(full.status, 503)
+      delete process.env.UPLOAD_MAX_TEMP_FILES
+      const saved = process.env.UPLOAD_DIR
+      delete process.env.UPLOAD_DIR
+      const [before] = await lib.db.query<{ n: number }>('SELECT COUNT(*) AS n FROM uploads')
+      const off = await postFile(fx.makePng())
+      assert.equal(off.status, 503)
+      assert.deepEqual(await off.json(), { ok: false, error: 'unggah berkas belum tersedia' })
+      const [afterN] = await lib.db.query<{ n: number }>('SELECT COUNT(*) AS n FROM uploads')
+      assert.equal(Number(afterN.n), Number(before.n))
+      process.env.UPLOAD_DIR = saved
+    })
+
+    test('log R16 tanpa nama berkas asli, alamat email, atau path UPLOAD_DIR', () => {
+      const all = logs.join('\n')
+      assert.ok(!all.includes('nama-asli-rahasia'), 'nama berkas asli tidak dicatat')
+      assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(all), 'tidak ada alamat email')
+      assert.ok(!all.includes(dir), 'path UPLOAD_DIR tidak dicatat')
+      assert.ok(all.includes('[api] uploads tolak:'), 'alasan tolakan tercatat')
+    })
   })
 })

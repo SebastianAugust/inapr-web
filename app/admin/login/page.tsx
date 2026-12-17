@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { LoginForm } from './login-form'
 
 export const metadata: Metadata = { title: 'Masuk' }
@@ -11,6 +12,9 @@ export default function AdminLoginPage() {
         <p className="adm-brand">INAPR</p>
         <h1 id="login-title">Masuk admin</h1>
         <LoginForm />
+        <p className="adm-note">
+          <Link href="/admin/lupa-sandi">Lupa kata sandi?</Link>
+        </p>
         <noscript>
           <p className="adm-note">Aktifkan JavaScript untuk masuk.</p>
         </noscript>

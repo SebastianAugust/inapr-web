@@ -25,6 +25,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: '/admin/invoice', label: 'Invoice', role: 'pengurus', ready: true },
   { href: '/admin/pengaturan-nomor', label: 'Pengaturan nomor', role: 'superadmin', ready: true },
   { href: '/admin/audit-log', label: 'Audit log', role: 'superadmin', ready: true },
+  { href: '/admin/antrean-email', label: 'Antrean email', role: 'superadmin', ready: true },
   { href: '/admin/akun', label: 'Akun admin', role: 'superadmin', ready: true },
 ]
 

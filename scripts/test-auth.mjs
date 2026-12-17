@@ -10,6 +10,9 @@
  * - Dengan MySQL (DB_* di .env.local, host lokal): membuat admin SEMENTARA di DB (email @r6-test.example,
  *   password acak yang tidak dicetak), menjalankan login sukses/gagal, pesan identik, kunci 5x, sesi kedaluwarsa,
  *   logout, akun nonaktif, lalu menghapus admin itu.
+ * - R15 lupa kata sandi: halaman/API tanpa sesi, CSRF, 405, token acak ditolak. Bila server TANPA SMTP: halaman
+ *   menyuruh menghubungi superadmin, API 503, dan (dengan DB) tidak ada token yang dibuat. Alur lengkap dengan SMTP
+ *   tiruan ada di `npm run e2e` (bagian j) dan `npm run test:db`.
  * - Tidak pernah mencetak password, token, atau isi cookie.
  */
 import { createHash, randomBytes } from 'node:crypto'
@@ -130,6 +133,28 @@ async function noDbSuite() {
   record('DELETE /api/admin/* Origin null -> 403', isJsonErr(r, 403))
   record('403 membawa header admin', adminHeadersOk(r))
 
+  // R15: lupa kata sandi (tanpa sesi)
+  r = await req('GET', '/admin/lupa-sandi')
+  const resetMode = /Hubungi superadmin/.test(r.text) ? 'tanpa-smtp' : /id="forgot-email"/.test(r.text) ? 'smtp' : '?'
+  record('GET /admin/lupa-sandi tanpa sesi 200 + header admin (formulir atau "hubungi superadmin")', r.status === 200 && adminHeadersOk(r) && resetMode !== '?', `status ${r.status}; mode ${resetMode}`)
+  r = await req('GET', `/admin/atur-ulang/${randomToken()}`)
+  record('GET /admin/atur-ulang/<token acak> tanpa sesi 200, tanpa formulir', r.status === 200 && adminHeadersOk(r) && !/id="reset-baru"/.test(r.text) && /tidak valid|tidak tersedia/.test(r.text), `status ${r.status}`)
+  r = await req('POST', '/api/admin/lupa-sandi', { body: { email: 'a@b.test' }, headers: { origin: 'https://jahat.example' } })
+  record('POST lupa-sandi Origin asing -> 403', isJsonErr(r, 403))
+  r = await req('POST', '/api/admin/atur-ulang', { body: { token: randomToken(), baru: 'x', konfirmasi: 'x' }, headers: { origin: 'https://jahat.example' } })
+  record('POST atur-ulang Origin asing -> 403', isJsonErr(r, 403))
+  r = await req('GET', '/api/admin/lupa-sandi')
+  const r405 = await req('GET', '/api/admin/atur-ulang')
+  record('GET lupa-sandi/atur-ulang API -> 405', isJsonErr(r, 405) && isJsonErr(r405, 405))
+  r = await post('/api/admin/atur-ulang', { token: randomToken(), baru: 'Kuda-Laut-Berenang-47', konfirmasi: 'Kuda-Laut-Berenang-47' })
+  if (r.status === 503) skip('POST atur-ulang token acak -> 400 invalid_token', 'TIDAK DIJALANKAN: DB tidak tersedia (503)')
+  else record('POST atur-ulang token acak -> 400 invalid_token (pesan generik)', isJsonErr(r, 400) && r.json?.code === 'invalid_token', `status ${r.status}`)
+  if (resetMode === 'tanpa-smtp') {
+    r = await post('/api/admin/lupa-sandi', { email: 'siapa-saja@r6-test.example' })
+    record('tanpa SMTP: POST lupa-sandi -> 503 "hubungi superadmin"', isJsonErr(r, 503) && /Hubungi superadmin/.test(r.json?.error ?? ''), `status ${r.status}`)
+  }
+  globalThis.__resetMode = resetMode
+
   // validasi
   r = await post('/api/admin/login', 'email=a', { raw: true, headers: { 'content-type': 'application/x-www-form-urlencoded' } })
   record('POST login Content-Type salah -> 415', isJsonErr(r, 415))
@@ -232,6 +257,14 @@ async function dbSuite() {
     r = await post('/api/admin/logout', undefined, { cookie: cookie2 })
     const after = await req('GET', '/api/admin/me', { cookie: cookie2 })
     record('logout mencabut sesi', r.status === 200 && isJsonErr(after, 401))
+
+    if (globalThis.__resetMode === 'tanpa-smtp') {
+      r = await post('/api/admin/lupa-sandi', { email })
+      const [[tk]] = await conn.query('SELECT COUNT(*) AS n FROM admin_password_resets WHERE admin_id = ?', [adminId])
+      record('tanpa SMTP: lupa-sandi untuk admin nyata -> 503, TIDAK ada token dibuat', isJsonErr(r, 503) && Number(tk.n) === 0, `status ${r.status}; token ${tk.n}`)
+    } else {
+      skip('tanpa SMTP: lupa-sandi untuk admin nyata -> 503, TIDAK ada token dibuat', 'TIDAK DIJALANKAN: server memakai SMTP (alur dengan SMTP diuji di e2e bagian j)')
+    }
 
     const [audits] = await conn.query('SELECT detail FROM audit_log WHERE admin_id = ? OR entitas_id = ?', [adminId, String(adminId)])
     record('audit_log tanpa password', audits.length > 0 && !JSON.stringify(audits).includes(password))

@@ -221,6 +221,7 @@ Request:
   "institusi": "Institut Teknologi Contoh",
   "tahun_daftar": 2026,
   "bukti_bayar": "https://example.org/bukti/123",
+  "bukti_bayar_id": "0123456789abcdef0123456789abcdef",
   "persetujuan_privasi": true,
   "alamat_web": ""
 }
@@ -232,11 +233,43 @@ Request:
 | `email` | string | ya | format email, maks. 254 |
 | `institusi` | string | ya | 2–200 karakter |
 | `tahun_daftar` | integer | ya | tahun berjalan atau tahun berikutnya (landing hanya menawarkan dua nilai itu) |
-| `bukti_bayar` | string | tidak | **hanya tautan `http(s)`**, maks. 2000; tidak ada unggah berkas; dihilangkan bila kosong |
+| `bukti_bayar` | string | tidak | **hanya tautan `http(s)`**, maks. 2000; dihilangkan bila kosong. Tetap diterima (kompatibel) walau ada unggah berkas |
+| `bukti_bayar_id` | string | tidak | R16: id hasil `POST /api/public/uploads` (`[0-9a-f]{32}`); dihilangkan bila tidak ada berkas. Server: tidak dikenal / > 24 jam / sudah dipakai → `400` "…unggah ulang berkasnya" |
 | `persetujuan_privasi` | boolean | ya | selalu `true`: kotak persetujuan kebijakan privasi wajib dicentang sebelum formulir bisa dikirim. Server menolak (`400`) bila bukan `true` |
 | `alamat_web` | string | ya (landing selalu mengirim) | **kolom jebakan bot**, isi apa adanya (manusia: `""`). Server: terisi → `200 {"ok":true}` tanpa menyimpan, alasan dicatat di log. Di DOM, input-nya sengaja bernama netral (`isian_q7x2k`, tanpa label) agar tidak diisi autofill |
 
 Field `persetujuan_privasi: true` dan `alamat_web` dikirim juga pada pendaftaran peserta (di bawah).
+
+### `POST /api/public/uploads` (unggah bukti bayar, R16)
+
+Alur dua langkah di formulir `/daftar`: bila pengguna memilih berkas, landing mengunggahnya DULU, lalu mengirim pendaftaran
+dengan `bukti_bayar_id`. Kode: `src/lib/upload.ts` (`validateProofFile`, `interpretUploadResponse`, `uploadProofTo`),
+`src/lib/submit.ts` (`uploadProof`), `src/components/form/RegistrationForm.tsx`, `FileField` di `Field.tsx`.
+
+Request: `multipart/form-data` (boundary diatur peramban), **tepat satu** bagian berkas bernama `berkas`; tanpa kolom lain,
+tanpa cookie lintas-situs, batas waktu **30 detik**.
+
+| Aturan | Klien (kenyamanan) | Server (menentukan) |
+| --- | --- | --- |
+| Jenis | `accept` + tipe/ekstensi JPG/PNG/PDF | **magic bytes** + struktur (PNG IHDR/IEND, JPEG SOI/EOI, PDF `%PDF-`/`%%EOF`); Content-Type & ekstensi kiriman diabaikan; gambar ber-HTML/skrip dan PDF ber-`/JavaScript`/`/Launch`/… ditolak |
+| Ukuran | ≤ 2 MB | ≤ 2 MB, dibaca streaming (berhenti begitu lewat) |
+| Nama berkas | dikirim bawaan multipart | **tidak dipakai** (nama acak di disk), tidak dicatat |
+| Batas | — | rate limit per IP 2/menit + 5/jam; kuota global unggahan belum tertaut |
+
+| Status | Badan | Tampilan landing |
+| --- | --- | --- |
+| `200` | `{"ok":true,"id":"<32 hex>"}` | lanjut kirim pendaftaran dengan `bukti_bayar_id` |
+| `413` | JSON | "Berkas lebih dari 2 MB…" |
+| `415` | JSON | "Jenis berkas tidak didukung…" (jenis/isi ditolak server) |
+| `400`/`422` | `{"ok":false,"error":"…"}` | "Server menolak berkas: {error}" |
+| `429` | JSON | "Terlalu banyak unggahan…" |
+| `503` | JSON | "Unggah berkas sedang tidak tersedia" (fitur nonaktif / kuota penuh / DB mati) |
+| `403`, `500` | JSON | "Server gagal menyimpan berkas" |
+| lainnya / tanpa JSON / jaringan / timeout | — | "Layanan unggah tidak dapat dihubungi" |
+
+Semua kegagalan unggah: pendaftaran **belum** dikirim; kotak galat menawarkan pilih berkas lain, memakai kolom tautan, atau
+tombol **"Kirim pendaftaran tanpa berkas"**. Sukses hanya `2xx` + `{ok:true, id}` yang sah. Unggahan yang tidak pernah
+ditautkan dihapus server setelah 24 jam. Berkas hanya bisa dilihat pengurus (tidak ada URL publik).
 
 ### `POST /api/public/activities/{id}/register` (peserta kegiatan)
 

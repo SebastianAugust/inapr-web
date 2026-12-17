@@ -154,6 +154,10 @@ export async function postRegistration(req: Request): Promise<Response> {
       reject(L, 'data tidak valid di lapisan DB (400)')
       return error(400, 'data tidak valid')
     }
+    if (r.code === 'invalid_upload') {
+      reject(L, 'bukti_bayar_id tidak dikenal/kedaluwarsa/sudah dipakai (400)')
+      return error(400, 'bukti bayar yang diunggah tidak ditemukan atau kedaluwarsa; unggah ulang berkasnya')
+    }
     if (r.code === 'unavailable') {
       reject(L, 'database tidak tersedia (503)')
       return ERR.unavailable()

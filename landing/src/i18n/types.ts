@@ -196,8 +196,30 @@ export interface FormCopy {
   rejected: (message: string) => string
   conflict: string
   rateLimited: string
+  /** Unggah bukti bayar (R16). */
+  upload: UploadCopy
   /** Kebijakan privasi dalam kalimat: "{before}<tautan>{after}". */
   consent: { before: string; link: string; after: string }
+}
+
+/** Teks kolom berkas bukti bayar dan hasil unggah (R16). */
+export interface UploadCopy {
+  /** Teks tombol pilih berkas lain / hapus pilihan. */
+  remove: string
+  selected: (name: string, size: string) => string
+  empty: string
+  tooLarge: string
+  badType: string
+  uploading: string
+  /** Kotak galat unggah: judul + isi per penyebab + ajakan. */
+  failedTitle: string
+  rejected: (message: string) => string
+  rate: string
+  disabled: string
+  error: string
+  unavailable: string
+  choices: string
+  sendWithout: string
 }
 
 export interface SuccessCopy {
@@ -218,7 +240,7 @@ export interface PagesCopy {
     eyebrow: string
     title: Title
     sub: string
-    fields: { nama: FieldCopy; email: FieldCopy; institusi: FieldCopy; tahun: FieldCopy; bukti: FieldCopy }
+    fields: { nama: FieldCopy; email: FieldCopy; institusi: FieldCopy; tahun: FieldCopy; berkas: FieldCopy; bukti: FieldCopy }
     submit: string
     success: SuccessCopy
     infoTitle: string

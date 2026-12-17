@@ -22,6 +22,8 @@ skripnya sudah tertulis; jalankan ulang dengan MySQL sebelum rilis (lihat "Yang 
 | Sedang | 4 | terbuka: perlu keputusan/verifikasi di hosting (S-01, S-02, S-04); S-03 dimitigasi R14 (HSTS 1 minggu, kenaikan bertahap terbuka) |
 | Rendah | 8 | 2 diperbaiki (R-01, R-02), 6 terbuka/diterima |
 | Info | 6 | catatan |
+| R15 (email & reset) | 6 kontrol + 2 risiko diterima | lihat bagian "R15 — Email SMTP & lupa kata sandi" |
+| R16 (unggah bukti bayar) | 9 kontrol + 4 risiko diterima/terbuka | lihat bagian "R16 — Unggah bukti bayar" |
 
 Hasil `npm run test:security` (server produksi lokal, tanpa DB): **LULUS 43, GAGAL 0**.
 
@@ -128,6 +130,78 @@ Hasil `npm run test:security` (server produksi lokal, tanpa DB): **LULUS 43, GAG
 - **I-06** Konfigurasi produksi: `next start` = `NODE_ENV=production`; halaman galat generik (tanpa `error.message`/stack di
   `app/admin/error.tsx`, `(panel)/error.tsx`); log aplikasi hanya label + nama kelas galat (`grep console.` di `lib/`, `app/`);
   log server selama audit (12.048 baris) tanpa `@`, password, atau cookie.
+
+## R15 — Email SMTP & lupa kata sandi (8 Des 2026)
+
+Fitur baru: `nodemailer` (satu-satunya dependency baru), antrean `email_outbox`, halaman `/admin/antrean-email`,
+`/admin/lupa-sandi` + `/admin/atur-ulang/[token]`, `npm run mail:flush`. Diuji dengan server SMTP TIRUAN lokal
+(`tests/helpers/fake-smtp.mjs`); **belum diuji dengan SMTP nyata** (LAUNCH-CHECKLIST D).
+
+Kontrol:
+- **E-01 Header injection**: subjek tetap tanpa nilai pengguna + `headerSafe` (CR/LF/kontrol dibuang); penerima tunggal divalidasi
+  ketat (tanpa CR/LF, koma, titik koma, sudut, kutip; `EADDRESS`); `MAIL_FROM`/`MAIL_REPLY_TO` divalidasi saat konfigurasi.
+  Tes: nama/alasan/subjek berisi `
+
+Bcc:` → satu RCPT, tanpa header Bcc, satu Subject (unit, test:db, e2e).
+- **E-02 XSS di email**: nama, alasan, Member ID, tautan di-escape di HTML; tanpa gambar, pelacak, CSS/aset eksternal.
+- **E-03 Data pribadi**: log mailer hanya jenis + id antrean + kode galat singkat (`ECONNECTION`, `EENVELOPE 550`), tidak pernah
+  alamat/isi/pesan galat mentah; kolom `galat` di DB sama. Halaman antrean tanpa isi email, penerima disamarkan. Retensi: email
+  terkirim dihapus 30 hari (`mail:flush`). Tanpa SMTP tidak ada yang disimpan.
+- **E-04 Penyalahgunaan sebagai pengirim spam**: formulir publik TIDAK memicu email (siapa pun bisa mengetik alamat orang lain).
+  Email hanya dari aksi admin terautentikasi dan reset admin (hanya ke alamat akun admin aktif yang ada; rate limit per IP/email).
+- **E-05 Reset kata sandi**: token 256 bit, hanya SHA-256 di DB, 30 menit, sekali pakai (transaksi `FOR UPDATE`; paralel → tepat satu),
+  permintaan baru membatalkan token lama; jawaban permintaan identik + durasi diratakan + email setelah respons (tidak membocorkan
+  akun); tautan dari `APP_ORIGIN`, bukan header Host (anti peracunan tautan); membuka halaman tidak memakai token (pemindai email);
+  sukses → kebijakan R6, buka kunci, cabut SEMUA sesi, audit; tanpa SMTP/APP_ORIGIN fitur nonaktif (tanpa token).
+- **E-06 Transport**: `requireTLS` bila `SMTP_SECURE` bukan true dan host bukan loopback; `disableFileAccess`/`disableUrlAccess`;
+  batas waktu koneksi 10 dtk / soket 20 dtk; kirim setelah respons (`after()`), jadi SMTP lambat tidak menahan panel.
+
+Risiko diterima / terbuka:
+- **E-R1** Rate limit reset di memori proses (sama dengan login dan POST publik): hilang saat restart, tidak dibagi antar-proses.
+- **E-R2** Email reset tidak diantrekan (isi memuat token; menyimpannya di DB mengalahkan "hanya hash"). Gagal kirim → pengguna
+  meminta ulang. Email antrean (disetujui/ditolak) menyimpan alamat + isi sampai terkirim (+30 hari): data pribadi, masuk cakupan
+  backup; `failed` yang tidak pernah terkirim tidak dihapus otomatis — tinjau berkala di `/admin/antrean-email`.
+- Antrean ditulis SETELAH transaksi verifikasi (bukan di transaksi yang sama): bila DB gagal tepat di antara keduanya, email itu
+  hilang (dicatat di log; aksi admin tetap sukses). Diterima untuk skala INAPR.
+
+## R16 — Unggah bukti bayar (9 Des 2026)
+
+Fitur baru: `POST /api/public/uploads` (publik, tanpa login), tabel `uploads` (migrasi 003), penyimpanan di `UPLOAD_DIR`,
+`GET /admin/berkas/[id]`, `npm run uploads:purge`. Tanpa dependency baru. Diuji: unit (19), test:db (8), test:api, e2e (k).
+
+Risiko & mitigasi:
+- **U-01 Berkas berbahaya / salah jenis** (HTML/SVG/EXE berlabel .png, Content-Type palsu): jenis dari MAGIC BYTES + struktur
+  minimal (PNG IHDR/IEND, JPEG SOI/EOI, PDF header/`%%EOF`); ekstensi, nama, dan Content-Type klien diabaikan; hanya JPEG/PNG/PDF.
+- **U-02 Polyglot sederhana** (tanda tangan gambar + HTML; gambar berisi `<script>`; data setelah IEND): ditolak 415. PDF dengan
+  `/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFile`, `/RichMedia`, `/XFA`, `/SubmitForm`, `/ImportData` (termasuk nama ber-`#xx`) ditolak.
+  Batas: aliran PDF terkompresi tidak diperiksa; JPEG dengan data ekor biner diterima (foto ponsel) — mitigasi saat penyajian (U-05).
+- **U-03 Path traversal / nama berkas jahat** (`../`, NUL, kutip, sangat panjang, HTML di nama): nama asli tidak pernah dipakai,
+  disimpan, atau dicatat; nama di disk acak 128 bit; path relatif divalidasi pola + harus tetap di dalam `UPLOAD_DIR`;
+  `Content-Disposition` dibangun dari id server (ASCII). XSS lewat nama berkas: tidak ada tempat nama itu dirender.
+- **U-04 DoS / pengisian disk**: batas 2 MB dibaca streaming (Content-Length berlebih → 413 tanpa membaca; chunked dihentikan),
+  satu berkas per permintaan, rate limit IP 2/menit + 5/jam, kuota global unggahan belum tertaut (200 berkas / 100 MB),
+  purge 24 jam. Proxy Next (`proxy.ts`) tidak mencakup `/api/public/*` (tidak ada buffering ganda).
+- **U-05 Penyajian**: UPLOAD_DIR tidak pernah disajikan langsung (di luar `public/` dan folder app; ditolak bila di dalamnya);
+  hanya lewat `/admin/berkas/[id]` dengan sesi admin, mime hasil deteksi, `nosniff`, `Content-Security-Policy: sandbox;
+  default-src 'none'` (skrip/plugin/permintaan keluar mati walau berkas lolos sebagai polyglot), `no-store`, CORP same-origin,
+  `X-Frame-Options: DENY`; tautan admin `noopener noreferrer`.
+- **U-06 Akses**: tanpa sesi → login; sesi palsu → 401; unggahan `temp` (belum tertaut) tidak bisa dibuka siapa pun; id 128 bit
+  tidak bisa ditebak dan tetap tidak memberi akses publik. Setiap akses diaudit (`upload.view`/`upload.download`), gagal audit → ditolak.
+- **U-07 Integritas**: ukuran + SHA-256 disimpan saat unggah dan dicek saat dibaca (berkas diganti di disk → tidak disajikan).
+- **U-08 CSRF / CORS / cookie**: cek `Origin`/`Sec-Fetch-Site` sama dengan POST publik lain; tanpa header CORS; tanpa Set-Cookie.
+- **U-09 Enumerasi email lewat `bukti_bayar_id`**: id diperiksa sebelum cek email duplikat (jawaban 400 identik); pada email
+  duplikat unggahan dihapus sehingga memakai ulang id memberi jawaban sama untuk email baru maupun lama.
+- Log: hanya `[api] uploads tolak: <alasan>` / `[uploads] …` (tanpa nama berkas, isi, IP, path UPLOAD_DIR) — diuji test:db & e2e.
+
+Risiko diterima / terbuka:
+- **U-R1 Tanpa antivirus.** Berkas tidak dipindai malware. Mitigasi: jenis terbatas, CSP sandbox, pengurus diminta tidak membuka
+  berkas mencurigakan dan memakai penampil yang diperbarui. Bila perlu: ClamAV di hosting (di luar cakupan).
+- **U-R2 PDF inline** bisa tidak tampil di Chrome karena CSP `sandbox` → pakai Unduh (berkas lalu dibuka di luar konteks situs).
+- **U-R3 Rate limit & kuota di memori/DB satu proses** (sama dengan POST publik lain): reset saat restart; banyak IP bisa
+  memenuhi kuota temp → unggah 503 sementara (formulir tetap bisa dikirim dengan tautan/tanpa berkas).
+- **U-R4 Data pribadi di disk**: bukti bayar bisa memuat nama/rekening. Retensi opsional (`UPLOAD_RETENTION_DAYS`), backup
+  harus diperlakukan sama dengan dump DB; berkas pendaftaran yang dihapus baru hilang dari disk saat purge berikutnya (≤ 1 jam).
+- Batas badan permintaan proxy hosting belum diketahui (T11).
 
 ## Hasil pemeriksaan per area (bukti HTTP, tanpa DB)
 

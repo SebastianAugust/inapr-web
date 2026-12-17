@@ -3,7 +3,7 @@
  * Server action di app/admin/(panel)/** menyuntik lib/* (MySQL), lib/mailer.ts, dan updateTag.
  *
  * Urutan tiap alur: validasi zod -> panggil lib (validasi lapis kedua + transaksi + audit_log) -> invalidasi tag
- * publik bila data publik berubah -> (email NOOP) -> ActionState. Galat lib dipetakan ke pesan tanpa detail teknis.
+ * publik bila data publik berubah -> email (antrean R15; galat ditangkap) -> ActionState. Galat lib dipetakan ke pesan tanpa detail teknis.
  */
 import type { Actor } from '../audit.ts'
 import type { Mailer, MailRecipient } from '../mailer.ts'

@@ -20,6 +20,7 @@ Kode: route handler tipis di `app/api/public/**/route.ts`; logika di `lib/public
 | GET | `/api/public/publications` | `200 {"items":[{id, judul, penulis, tahun, jenis, sumber, url}]}` (≤ 500, hanya terbit) | 503, 500 |
 | POST | `/api/public/registrations` | `200 {"ok":true}` | 400, 403, 413, 415, 429, 503, 500 |
 | POST | `/api/public/activities/{id}/register` | `200 {"ok":true}` | 400 (termasuk `pendaftaran ditutup`), 403, 404, 413, 415, 429, 503, 500 |
+| POST | `/api/public/uploads` (R16, multipart) | `200 {"ok":true,"id":"<32 hex>"}` | 400, 403, 413, 415, 429, 503, 500 |
 
 Path lain di bawah `/api/public` (termasuk `/api/public` sendiri) → `404 {"ok":false,"error":"not_found"}` untuk semua metode.
 
@@ -52,6 +53,9 @@ Urutan pemeriksaan: (kegiatan: pola id → 404) → asal (403) → rate limit IP
   - `email` format valid, ≤ 254, disimpan huruf kecil.
   - `tahun_daftar` bilangan bulat JSON (bukan string) = tahun berjalan **WIB** atau tahun berikutnya.
   - `bukti_bayar` opsional, hanya URL `http(s)` absolut ≤ 2000.
+  - `bukti_bayar_id` (R16) opsional, `[0-9a-f]{32}`; harus unggahan `temp` < 24 jam yang belum tertaut. Diperiksa di transaksi
+    SEBELUM cek email duplikat → `400 "bukti bayar yang diunggah tidak ditemukan atau kedaluwarsa; unggah ulang berkasnya"`
+    (jawaban sama untuk email baru maupun lama). Email duplikat → unggahan dihapus (tidak bisa dipakai ulang untuk menebak).
   - `persetujuan_privasi` wajib literal `true`.
   - Field tak dikenal dibuang (tidak pernah sampai DB). Pesan galat menyebut field pertama yang gagal, tanpa menggemakan nilai.
 - Honeypot: field `alamat_web` terisi (selain absen/null/false/string kosong) → `200 {"ok":true}` palsu, tidak menyimpan apa pun.
@@ -87,12 +91,39 @@ atau dengan header `Host`. Selain itu (termasuk tanpa kedua header, atau `Origin
 pada POST `fetch`, jadi formulir landing lolos. Landing menampilkan `403` (JSON) sebagai "Pengiriman gagal, coba lagi"; dalam praktik hanya terjadi untuk permintaan yang bukan dari situs sendiri
 atau bila `APP_ORIGIN` salah konfigurasi (lihat log `[api] … tolak: asal tidak diizinkan (403)`).
 
+### `POST /api/public/uploads` (R16, unggah bukti bayar)
+
+Langkah pertama alur dua langkah (`bukti_bayar_id` di pendaftaran). Kode: `lib/upload-routes.ts` (alur), `lib/upload-core.ts`
+(murni: baca badan, parser multipart, magic bytes, konfigurasi), `lib/uploads.ts` (disk + DB + purge + baca admin).
+
+Urutan: asal (403) → fitur aktif (`UPLOAD_DIR`; 503 `unggah berkas belum tersedia`) → rate limit IP (429) → Content-Type
+`multipart/form-data; boundary=…` (415) → ukuran (413) → multipart (400/413) → jenis (415) → kuota (503) → simpan → 200.
+
+- **Badan**: `Content-Length` > 2 MB + 16 KB → 413 tanpa membaca; tanpa Content-Length dibaca streaming dan dihentikan
+  begitu melewati batas (413). Tidak memakai `request.formData()` (membaca penuh tanpa batas).
+- **Multipart**: parser sendiri; tepat SATU bagian `name="berkas"` dengan `filename` (nilainya diabaikan; boleh berisi `../`,
+  NUL, kutip — tidak pernah dipakai/dicatat). Dua berkas, kolom lain, nama kolom lain, bukan berkas, kosong → 400.
+  Content-Type bagian dari klien diabaikan.
+- **Jenis (magic bytes)**: PNG (tanda tangan + IHDR + IEND di akhir), JPEG (`FF D8 FF` + EOI; data ekor diizinkan),
+  PDF (`%PDF-1.0…1.7/2.0` + `%%EOF` di 2 KB terakhir). Ditolak 415: jenis lain (GIF, SVG, HTML, EXE, ZIP, teks…), struktur
+  rusak, gambar memuat markup (`<script`, `<html`, `<svg`, `<iframe`, …: polyglot sederhana), PDF memuat
+  `/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFile(s)`, `/RichMedia`, `/XFA`, `/SubmitForm`, `/ImportData` (juga ber-`#xx`).
+  Upaya terbaik: aliran PDF terkompresi tidak didekompresi; **tidak ada pemindaian antivirus**; tidak ada pemrosesan isi.
+- **Simpan**: id = 16 byte acak (hex); berkas `UPLOAD_DIR/<2 hex>/<id>.<jpg|png|pdf>` (tulis `.part` 0600 → rename);
+  baris `uploads` (`temp`, mime hasil deteksi, ukuran, SHA-256). Gagal INSERT → berkas dihapus.
+- **Kuota** unggahan belum tertaut: `UPLOAD_MAX_TEMP_FILES` (200) / `UPLOAD_MAX_TEMP_MB` (100) → 503 + `Retry-After: 3600`.
+- Sukses `200 {"ok":true,"id":"…"}` (satu-satunya POST publik yang mengembalikan id; id tidak memberi akses apa pun:
+  tidak ada URL publik untuk berkas). `no-store`, tanpa Set-Cookie, tanpa CORS. Log: `[api] uploads tolak: <alasan>`
+  (tanpa nama berkas, isi, atau IP).
+- Unggahan yang tidak tertaut dalam 24 jam dihapus `npm run uploads:purge` (cron).
+
 ## Rate limit
 
 | Kunci | Batas | Berlaku |
 | --- | --- | --- |
 | IP klien | 5 / menit **dan** 30 / jam (dibagi kedua endpoint POST; semua percobaan setelah cek asal dihitung, termasuk yang ditolak validasi) | POST |
 | email (SHA-256, per jenis formulir: anggota / peserta) | 3 / jam | POST yang lolos validasi |
+| IP klien, unggah (R16) | 2 / menit **dan** 5 / jam (terpisah dari batas POST formulir) | POST `/api/public/uploads` setelah cek asal & fitur aktif |
 
 Melebihi → `429 {"ok":false,"error":"terlalu banyak percobaan, coba lagi nanti"}` + `Retry-After` (detik). Percobaan yang ditolak 429 tidak dihitung.
 Implementasi: jendela geser (log stempel waktu) di memori proses, pembersihan tiap 60 detik, maks. 50.000 kunci (lebih → kunci tertua dibuang).
@@ -157,6 +188,17 @@ curl -i -X POST http://localhost:3000/api/public/activities/1/register \
   duplikat = satu baris + jawaban identik, kegiatan ditutup/tidak terbit/tidak ada, semua galat JSON). Tanpa MySQL, kasus DB ditandai
   `TIDAK DIJALANKAN`. Dengan `DB_*`, skrip memeriksa jumlah baris langsung dan menghapus data uji (`*@r4-test.example`) di akhir.
   Kasus kegiatan memakai data `db:seed:dev` (id 1 dibuka, id 2 ditutup, id 3 tidak terbit).
+
+## Admin: `GET /admin/berkas/[id]` (R16)
+
+Satu-satunya cara membaca berkas bukti bayar. Route handler di `app/admin/berkas/[id]/route.ts` → `lib/admin/upload-view-route.ts`.
+Tanpa cookie sesi → proxy 307 ke `/admin/login`; sesi tidak valid → 401 JSON; semua peran admin boleh (pengurus memverifikasi
+pendaftaran). Hanya unggahan `linked`; id tidak berpola/tidak ada/temp → 404. Ukuran + SHA-256 dicocokkan dengan DB.
+Header: `Content-Type` = mime terdeteksi, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline; filename="bukti-bayar-<pendaftaran>-<8 hex>.<ext>"`
+(`?unduh=1` → `attachment`), `Content-Security-Policy: sandbox; default-src 'none'` (juga dipasang proxy & next.config agar sama),
+`Cache-Control: no-store`, `Cross-Origin-Resource-Policy: same-origin`, `X-Frame-Options: DENY`. Setiap akses → `audit_log`
+(`upload.view` / `upload.download`, entitas `uploads`, id berkas, "pendaftaran N"); audit gagal → berkas tidak disajikan.
+Metode lain → 405.
 
 ## Deviasi dari KONTRAK-DATA.md
 

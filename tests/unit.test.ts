@@ -140,7 +140,13 @@ describe('normalisasi pendaftaran', () => {
       institusi: 'Institut Teknologi Contoh',
       tahun_daftar: 2026,
       bukti_bayar: 'https://example.org/bukti/1',
+      bukti_bayar_id: null,
     })
+  })
+  test('bukti_bayar_id (R16) opsional, 32 hex huruf kecil', () => {
+    assert.equal(normalizeRegistration({ ...base, bukti_bayar_id: 'c'.repeat(32) }, now).bukti_bayar_id, 'c'.repeat(32))
+    assert.throws(() => normalizeRegistration({ ...base, bukti_bayar_id: '../../x' }, now))
+    assert.throws(() => normalizeRegistration({ ...base, bukti_bayar_id: 'C'.repeat(32) }, now))
   })
   test('bukti_bayar opsional', () => {
     assert.equal(normalizeRegistration({ ...base, bukti_bayar: undefined }, now).bukti_bayar, null)

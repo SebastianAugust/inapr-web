@@ -4,13 +4,14 @@ import { useI18n } from '@/i18n/useI18n'
 import { LIMITS, validateEmail, validateOptionalUrl, validateText, type FieldError } from '@/lib/forms'
 import { submitRegistration } from '@/lib/registration'
 import { ROUTE } from '@/lib/routes'
-import { postJson, type SubmitResult } from '@/lib/submit'
+import { postJson, uploadProof, type SubmitResult } from '@/lib/submit'
+import { formatProofSize, PROOF_ACCEPT, validateProofFile, type UploadResult } from '@/lib/upload'
 import { buttonGhost, buttonPrimary, cx } from '@/lib/ui'
 import { useCurrentYear } from '@/lib/year'
-import { CheckboxField, Honeypot, SelectField, TextField } from './Field'
+import { CheckboxField, FileField, Honeypot, SelectField, TextField } from './Field'
 import { ErrorSummary, StatusBox } from './FormNotices'
 
-type FieldKey = 'nama' | 'email' | 'institusi' | 'tahun' | 'bukti' | 'consent'
+type FieldKey = 'nama' | 'email' | 'institusi' | 'tahun' | 'berkas' | 'bukti' | 'consent'
 type Errors = Partial<Record<FieldKey, string>>
 
 interface RegistrationFormProps {
@@ -20,7 +21,7 @@ interface RegistrationFormProps {
   endpoint: string
   /** member = pendaftaran anggota (institusi wajib, tahun, tautan bukti); participant = peserta kegiatan. */
   kind: 'member' | 'participant'
-  fields: { nama: FieldCopy; email: FieldCopy; institusi: FieldCopy; tahun?: FieldCopy; bukti?: FieldCopy }
+  fields: { nama: FieldCopy; email: FieldCopy; institusi: FieldCopy; tahun?: FieldCopy; berkas?: FieldCopy; bukti?: FieldCopy }
   submitLabel: string
   success: SuccessCopy
 }
@@ -32,10 +33,13 @@ interface RegistrationFormProps {
  * - sukses HANYA bila server menjawab 2xx + { ok: true }. API tidak ada / tak terjangkau → kotak "belum aktif";
  *   TIDAK PERNAH sukses palsu, juga bila kolom jebakan bot (honeypot) terisi: nilainya ikut dikirim sebagai
  *   `alamat_web` dan server yang memutuskan (lib/registration.ts);
- * - isian tidak disimpan di localStorage dan tidak dicatat ke konsol.
+ * - isian tidak disimpan di localStorage dan tidak dicatat ke konsol;
+ * - R16 (anggota): berkas bukti bayar opsional diunggah DULU (POST /api/public/uploads) lalu pendaftaran dikirim dengan
+ *   `bukti_bayar_id`. Unggah gagal → pendaftaran TIDAK dikirim; kotak galat menawarkan pilih berkas lain, memakai tautan,
+ *   atau "Kirim tanpa berkas". Id unggahan dipakai ulang untuk berkas yang sama bila pendaftaran perlu dikirim ulang.
  */
 export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel, success }: RegistrationFormProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const f = t.form
   const member = kind === 'member'
   const year = useCurrentYear()
@@ -46,6 +50,11 @@ export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel
   const [institusi, setInstitusi] = useState('')
   const [tahunRaw, setTahun] = useState(yearOptions[0])
   const [bukti, setBukti] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [fileKey, setFileKey] = useState(0)
+  const [uploaded, setUploaded] = useState<{ file: File; id: string } | null>(null)
+  const [uploadNotice, setUploadNotice] = useState<Exclude<UploadResult, { status: 'ok' }> | null>(null)
+  const [phase, setPhase] = useState<'idle' | 'upload' | 'send'>('idle')
   const [consent, setConsent] = useState(false)
   const [honey, setHoney] = useState('')
 
@@ -53,6 +62,7 @@ export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel
   const [sending, setSending] = useState(false)
   const [done, setDone] = useState(false)
   const [notice, setNotice] = useState<Exclude<SubmitResult, { status: 'ok' }> | null>(null)
+  const withFile = member && Boolean(fields.berkas)
 
   const summaryRef = useRef<HTMLDivElement>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
@@ -97,42 +107,88 @@ export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel
     check('nama', validateText(nama, LIMITS.nama.min, LIMITS.nama.max, true), fields.nama.label)
     check('email', validateEmail(email), fields.email.label)
     check('institusi', validateText(institusi, LIMITS.institusi.min, LIMITS.institusi.max, member), fields.institusi.label)
+    if (withFile && file) {
+      const problem = validateProofFile(file)
+      if (problem) next.berkas = problem === 'tooLarge' ? f.upload.tooLarge : problem === 'type' ? f.upload.badType : f.upload.empty
+    }
     if (member && fields.bukti) check('bukti', validateOptionalUrl(bukti), fields.bukti.label)
     if (!consent) next.consent = f.consentRequired
     return next
   }
 
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault()
+  const changeFile = (next: File | null) => {
+    setFile(next)
+    setUploadNotice(null)
+    setErrors((e) => ({ ...e, berkas: undefined }))
+  }
+
+  /** `skipFile`: tombol "Kirim tanpa berkas" setelah unggah gagal — buang pilihan berkas lalu kirim. */
+  const send = async (skipFile: boolean) => {
     if (sending) return
     setNotice(null)
+    setUploadNotice(null)
+    const chosen = skipFile ? null : file
+    if (skipFile) {
+      setFile(null)
+      setFileKey((n) => n + 1)
+    }
     const found = validate()
+    if (skipFile) delete found.berkas
     setErrors(found)
     if (Object.keys(found).length > 0) {
       setSummaryTick((n) => n + 1)
       return
     }
     setSending(true)
+    let buktiId: string | undefined
+    if (withFile && chosen) {
+      if (uploaded && uploaded.file === chosen) buktiId = uploaded.id
+      else {
+        setPhase('upload')
+        const up = await uploadProof(chosen)
+        if (up.status !== 'ok') {
+          setPhase('idle')
+          setSending(false)
+          setUploadNotice(up)
+          setNoticeTick((n) => n + 1)
+          return
+        }
+        setUploaded({ file: chosen, id: up.id })
+        buktiId = up.id
+      }
+    }
+    setPhase('send')
     const result = await submitRegistration(postJson, endpoint, kind, {
       nama,
       email,
       institusi,
       tahun,
       bukti: member && fields.bukti ? bukti : '',
+      buktiId,
       honeypot: honey,
     })
+    setPhase('idle')
     setSending(false)
+    // Server tidak mengenali id unggahan (kedaluwarsa/terpakai): unggah ulang pada kiriman berikutnya.
+    if (result.status === 'rejected' && /bukti/i.test(result.message)) setUploaded(null)
     if (result.status === 'ok') {
       // Hapus isian dari memori; tampilan sukses menggantikan formulir.
       setNama('')
       setEmail('')
       setInstitusi('')
       setBukti('')
+      setFile(null)
+      setUploaded(null)
       setDone(true)
       return
     }
     setNotice(result)
     setNoticeTick((n) => n + 1)
+  }
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    void send(false)
   }
 
   if (done) {
@@ -143,7 +199,7 @@ export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel
     )
   }
 
-  const summary = (['nama', 'email', 'institusi', 'bukti', 'consent'] as const)
+  const summary = (['nama', 'email', 'institusi', 'berkas', 'bukti', 'consent'] as const)
     .filter((key) => errors[key])
     .map((key) => ({ id: id(key), message: errors[key] as string }))
 
@@ -203,6 +259,23 @@ export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel
           required
         />
       )}
+      {withFile && fields.berkas && (
+        <FileField
+          key={fileKey}
+          id={id('berkas')}
+          name="bukti_berkas"
+          label={fields.berkas.label}
+          hint={fields.berkas.hint}
+          accept={PROOF_ACCEPT}
+          file={file}
+          onChange={changeFile}
+          selectedText={file ? f.upload.selected(file.name, formatProofSize(file.size, lang)) : undefined}
+          removeLabel={f.upload.remove}
+          optionalText={f.optional}
+          error={errors.berkas}
+          disabled={sending}
+        />
+      )}
       {member && fields.bukti && (
         <TextField
           id={id('bukti')}
@@ -230,6 +303,26 @@ export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel
       </CheckboxField>
       <Honeypot id={id('q7x2k')} value={honey} onChange={setHoney} />
 
+      {uploadNotice && (
+        <StatusBox ref={noticeRef} tone="error" title={f.upload.failedTitle}>
+          <p className="m-0">
+            {uploadNotice.status === 'tooLarge' && f.upload.tooLarge}
+            {uploadNotice.status === 'type' && f.upload.badType}
+            {uploadNotice.status === 'rejected' && (uploadNotice.message ? f.upload.rejected(uploadNotice.message) : f.upload.error)}
+            {uploadNotice.status === 'rate' && f.upload.rate}
+            {uploadNotice.status === 'disabled' && f.upload.disabled}
+            {uploadNotice.status === 'error' && f.upload.error}
+            {uploadNotice.status === 'unavailable' && f.upload.unavailable}
+          </p>
+          <p className="m-0">{f.upload.choices}</p>
+          <p className="m-0">
+            <button type="button" onClick={() => void send(true)} className={cx(buttonGhost, 'cursor-pointer')}>
+              {f.upload.sendWithout}
+            </button>
+          </p>
+        </StatusBox>
+      )}
+
       {notice && (
         <StatusBox
           ref={noticeRef}
@@ -255,7 +348,7 @@ export function RegistrationForm({ idPrefix, endpoint, kind, fields, submitLabel
 
       <div>
         <button type="submit" disabled={sending} className={cx(buttonPrimary, 'cursor-pointer disabled:cursor-wait disabled:opacity-70')}>
-          {sending ? f.sending : submitLabel}
+          {sending ? (phase === 'upload' ? f.upload.uploading : f.sending) : submitLabel}
         </button>
       </div>
     </form>

@@ -11,7 +11,7 @@ tiket, atau berkas yang di-commit.
 | --- | --- |
 | Membuat admin pertama / darurat | `npm run admin:create` (prompt email, nama, peran, kata sandi 2× tersembunyi) |
 | Membuat akun pengurus biasa | Panel `/admin/akun` → "Buat akun admin" (superadmin). Password sementara tampil **sekali**; serahkan lewat kanal aman, minta segera diganti di `/admin/kata-sandi` |
-| Lupa kata sandi | Superadmin: `/admin/akun/<id>` → reset (password sementara). Tanpa superadmin aktif: `npm run admin:create -- --reset-password <email>` (juga mencabut semua sesi + membuka kunci) |
+| Lupa kata sandi | Mandiri (R15, bila SMTP aktif): `/admin/login` → "Lupa kata sandi?" → tautan email (30 menit, sekali pakai; semua sesi dicabut setelah diganti). Atau superadmin: `/admin/akun/<id>` → reset (password sementara). Tanpa superadmin aktif: `npm run admin:create -- --reset-password <email>` (juga mencabut semua sesi + membuka kunci) |
 | Akun terkunci (5× gagal) | Tunggu 15 menit (terbuka sendiri), atau `npm run admin:unlock -- <email>` |
 | Pengurus berhenti | `/admin/akun/<id>` → Nonaktifkan (semua sesinya langsung dicabut). Jangan hapus baris (jejak audit) |
 | Curiga sesi dicuri | `/admin/akun/<id>` → Cabut semua sesi, lalu reset password |
@@ -43,7 +43,8 @@ Backup berisi data pribadi (email, nomor keanggotaan lama): simpan di lokasi ter
 
 - hPanel → app Node → Logs (runtime). Awalan baris:
   `[db]` galat koneksi/query (kode MySQL saja), `[lib]` galat lib (nama kelas), `[api]` API publik, `[admin-api]` login/logout,
-  `[admin]` ekspor, `[mailer]` email dilewati (SMTP belum ada), `⨯ Error [PublicDataError]` = DB tidak terjangkau saat GET publik.
+  `[admin]` ekspor, `[mailer]` email terkirim / gagal (jenis, id antrean, kode galat) / dilewati (SMTP belum diatur) /
+  `konfigurasi SMTP tidak valid` + nama variabel, `⨯ Error [PublicDataError]` = DB tidak terjangkau saat GET publik.
 - Log tidak memuat email, password, token, atau badan permintaan. Bila menemukan data pribadi di log, laporkan sebagai bug.
 - Jejak tindakan admin (siapa, kapan, apa, IP): `/admin/audit-log` (filter aksi/tanggal).
 - Gejala umum:
@@ -54,6 +55,13 @@ Backup berisi data pribadi (email, nomor keanggotaan lama): simpan di lokasi ter
   | Login admin "tidak dapat masuk" untuk semua akun | DB mati (503) atau akun terkunci/nonaktif | cek log `[admin-api]`, `admin:unlock` |
   | Formulir publik 429 untuk semua orang | rate limit memakai IP proxy | DEPLOY langkah 9 (`TRUST_PROXY_HOPS`) |
   | Perubahan admin tidak tampil di landing | cache ≤ 60 dtk / lebih dari satu proses | tunggu 1 menit; muat ulang |
+  | `/admin/antrean-email` banyak Gagal `ECONNECTION`/`ETIMEDOUT` | SMTP host/port salah atau diblokir | cek `SMTP_*`, port 465/587 dari hosting |
+  | Gagal `EAUTH` | user/password SMTP salah | perbarui `SMTP_USER`/`SMTP_PASSWORD`, restart |
+  | Gagal `EENVELOPE 550` / `5xx` | alamat penerima ditolak / pengirim tidak diizinkan | cek alamat anggota; `MAIL_FROM` harus domain ber-SPF/DKIM |
+  | Email masuk spam | SPF/DKIM/DMARC belum benar | LAUNCH-CHECKLIST bagian D (email) |
+  | Unggah bukti selalu "tidak tersedia" (503) | `UPLOAD_DIR` kosong/salah (log `[uploads] konfigurasi tidak valid`), kuota temp penuh, atau DB mati | perbaiki `UPLOAD_DIR` (absolut, di luar folder app), jalankan `npm run uploads:purge`, restart |
+  | Unggah selalu "terlalu besar" walau < 2 MB | batas badan di proxy hosting | naikkan batas proxy untuk `/api/public/uploads` (≥ 2,1 MB) |
+  | "Lihat bukti" 404 | unggahan belum tertaut / berkas hilang dari `UPLOAD_DIR` / isi berkas berubah (SHA-256) | cek folder & backup; jangan menyunting berkas di `UPLOAD_DIR` |
 
 ## 4. Rotasi password database
 
@@ -68,8 +76,19 @@ Lakukan saat pengurus berganti, dugaan kebocoran, atau rutin (mis. 6 bulan).
 ## 5. Tugas lain
 
 - **Migrasi skema** (rilis baru): backup → `npm run db:migrate -- --status` → `npm run db:migrate`.
-- **Pendaftaran menumpuk**: `/admin/pendaftaran` (setujui/tolak; alasan penolakan wajib). Email belum terkirim otomatis (T12):
-  hubungi pemohon manual.
+- **Pendaftaran menumpuk**: `/admin/pendaftaran` (setujui/tolak; alasan penolakan wajib). Bila SMTP aktif, pemohon menerima email
+  (Member ID / alasan) otomatis; bila tidak, hubungi pemohon manual.
+- **Antrean email** (R15, superadmin): `/admin/antrean-email?status=failed`. Perbaiki penyebab (tabel gejala di atas), lalu
+  **Kirim ulang** per baris (konfirmasi dua tahap, tercatat `email.resend`) atau tunggu cron `npm run mail:flush` (maks. 10
+  percobaan otomatis; setelah itu hanya Kirim ulang manual). Isi email tidak ditampilkan; email terkirim terhapus setelah 30 hari.
+- **Bukti bayar (R16)**: buka di `/admin/pendaftaran/<id>` → "Lihat bukti" (gambar) atau "Unduh" (PDF; buka dengan penampil
+  lokal). Jangan meneruskan berkas lewat chat/email publik. Setiap akses tercatat di audit log (`upload.view`/`upload.download`).
+  Berkas mencurigakan: jangan buka; tolak pendaftaran dan minta bukti baru. Tidak ada pemindaian antivirus.
+- **Pembersihan unggahan**: cron `npm run uploads:purge` (tiap jam). Manual dengan retensi: `npm run uploads:purge -- --retensi-hari 365`.
+  Permintaan hapus data pemohon: hapus anggota/pendaftarannya → baris berkas ikut terhapus, berkasnya disapu purge berikutnya.
+- **Pulihkan backup**: dump DB DAN arsip `UPLOAD_DIR` dari tanggal yang sama (DEPLOY 10b).
+- **Uji kirim email setelah mengubah `SMTP_*`**: setujui/tolak pendaftaran uji milik pengurus sendiri, atau minta tautan
+  "Lupa kata sandi?" untuk akun admin sendiri; pastikan email tiba (bukan di spam) dan status Terkirim.
 - **Ekspor data**: `/admin/anggota` → ekspor CSV (tanpa email); `/admin/peserta/<kegiatan>` → ekspor (dengan email). Simpan berkas
   di lokasi terbatas, hapus setelah selesai. Setiap ekspor tercatat di audit log.
 - **Impor anggota lama** (sekali, T14): `docs/IMPOR-ANGGOTA-LAMA.md`.

@@ -23,17 +23,28 @@
  *   (i) tema landing: default terang walau OS gelap (emulasi CDP), toggle + ingat pilihan, tanpa kilatan; kolom jebakan
  *       formulir (`isian_q7x2k`, payload `alamat_web`) terisi -> tepat 1 POST, 200 {ok:true}, TANPA baris baru, log server
  *       mencatat alasannya tanpa data pribadi; pembanding isian normal -> baris Pending (R13);
- *   (f) logout mencabut sesi (cookie lama 401, baris sesi terhapus); peran pengurus ditolak dari halaman superadmin.
+ *   (f) logout mencabut sesi (cookie lama 401, baris sesi terhapus); peran pengurus ditolak dari halaman superadmin;
+ *   (j) email (R15, server SMTP TIRUAN lokal; tidak ada email keluar): setujui -> Member ID, tolak -> alasan,
+ *       header-injection, SMTP mati -> aksi tetap sukses + antrean failed -> mail:flush -> sent, halaman Antrean email +
+ *       Kirim ulang (dua tahap, audit), lupa kata sandi (jawaban identik, token benar/salah/lemah/dipakai ulang/
+ *       kedaluwarsa, sesi dicabut), log tanpa alamat/token.
+ *   (k) unggah bukti bayar (R16, UPLOAD_DIR = folder sementara di luar repo): formulir /daftar + berkas di browser ->
+ *       unggah lalu pendaftaran Pending (tertaut) -> admin membuka "Lihat bukti" (header aman, audit) -> Setujui;
+ *       tanpa sesi/peran; berkas palsu ditolak -> "Kirim tanpa berkas"; uploads:purge; log tanpa nama berkas/email.
  * Tanpa MySQL: langkah DB ditandai TIDAK DIJALANKAN (bukan lulus); (a) dan sebagian (b) tetap dijalankan.
  * Server yang dijalankan skrip ini selalu dihentikan di akhir.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hashPassword } from '../lib/auth/password.ts'
+import { startFakeSmtp } from '../tests/helpers/fake-smtp.mjs'
+import * as fx from '../tests/helpers/upload-fixtures.mjs'
 import { findBrowser, launch, loginViaForm } from './cdp-browser.mjs'
 import { connect, dbConfigFromEnv, loadEnvFiles, runMigrations, runSeedDev } from './migrate.mjs'
 
@@ -102,6 +113,22 @@ async function dbSkipReason() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/** Jalankan `node <args>` tanpa memblokir event loop; hasil { status, stdout, stderr }. */
+function runNode(nodeArgs, env, timeoutMs = 60_000) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, nodeArgs, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    p.stdout.on('data', (d) => (stdout += d))
+    p.stderr.on('data', (d) => (stderr += d))
+    const t = setTimeout(() => killTree(p), timeoutMs)
+    p.on('close', (status) => {
+      clearTimeout(t)
+      resolve({ status, stdout, stderr })
+    })
+  })
+}
+
 async function http(method, p, { body, headers = {}, cookie } = {}) {
   const h = { 'x-forwarded-for': nextIp(), ...headers }
   if (cookie) h.cookie = cookie
@@ -123,6 +150,17 @@ let dbSkip = await dbSkipReason()
 let DB_NOTE = dbSkip ? `TIDAK DIJALANKAN: ${dbSkip}` : ''
 let conn = null
 const creds = { superEmail: '', superPw: '', pengurusEmail: '', pengurusPw: '' }
+
+// SMTP TIRUAN (R15): server Next diarahkan ke sini; email hanya ditangkap di memori.
+let smtp = null
+let smtpPort = 0
+// UNGGAH (R16): folder sementara di luar repo (dihapus di akhir); berkas uji (nama "asli") di folder terpisah.
+let uploadDir = ''
+let fixturesDir = ''
+const smtpEnv = () =>
+  smtpPort
+    ? { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtpPort), SMTP_SECURE: 'false', SMTP_USER: '', SMTP_PASSWORD: '', MAIL_FROM: 'INAPR Uji <noreply@e2e-test.example>', MAIL_REPLY_TO: '' }
+    : {}
 
 async function prepareDb() {
   const S = '0. DB uji'
@@ -200,7 +238,7 @@ async function buildAndStart() {
     return false
   }
   // Server SELALU memakai DB uji (juga bila DB uji gagal disiapkan -> API 503), tidak pernah DB utama.
-  const env = { ...process.env, PORT: String(PORT), APP_ORIGIN: BASE, DB_NAME: TEST_DB }
+  const env = { ...process.env, PORT: String(PORT), APP_ORIGIN: BASE, DB_NAME: TEST_DB, ...smtpEnv(), UPLOAD_DIR: uploadDir }
   const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next')
   progress(`next start -p ${PORT} dimulai`)
   server = spawn(process.execPath, [nextBin, 'start', '-p', String(PORT)], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -368,6 +406,28 @@ const DB_FLOWS = {
     'tombol Keluar di browser -> /admin/login; /admin kembali meminta login',
   ],
 }
+DB_FLOWS.j = [
+  'setujui (c) -> email ke pemohon memuat Member ID; satu penerima; teks + HTML tanpa gambar/pelacak',
+  'tolak di panel (alasan) -> email memuat alasan; nama ber-CR/LF (langsung di DB) tidak menambah header/penerima',
+  'SMTP mati -> Setujui tetap sukses; antrean failed -> SMTP hidup -> npm run mail:flush -> sent + email tertangkap',
+  'halaman Antrean email (superadmin): status tampil, tanpa isi email, penerima disamarkan; pengurus ditolak',
+  'Kirim ulang (dua tahap) -> Email terkirim; audit_log email.resend',
+  'lupa sandi: jawaban identik email dikenal/tak dikenal (status, isi, durasi ±); hanya yang dikenal menerima tautan',
+  'atur ulang: token salah 400, kata sandi lemah 400 (token tetap), formulir browser sukses, sesi lama 401, token dipakai ulang 400, login sandi baru 200',
+  'token kedaluwarsa -> halaman & API menolak',
+  'log server tanpa alamat email uji maupun token reset',
+]
+DB_FLOWS.k = [
+  'formulir /daftar + berkas PNG di browser -> POST uploads 200 lalu POST registrations 200 -> Pending, unggahan tertaut',
+  'berkas di UPLOAD_DIR bernama acak (bukan nama asli), tidak tersaji di URL publik mana pun',
+  'admin: detail pendaftaran punya tautan "Lihat bukti" (tab baru, noopener) -> browser membuka image/png',
+  'GET /admin/berkas/[id]: isi sama, nosniff, CSP sandbox, no-store, inline + nama aman; ?unduh=1 attachment; audit upload.view/download',
+  'tanpa sesi -> redirect login; cookie palsu -> 401; pengurus 200; id acak 404; unggahan belum tertaut 404',
+  'Setujui pendaftaran berbukti -> Member ID terbit',
+  'berkas palsu (teks berekstensi .png) -> server 415 -> kotak galat + "Kirim pendaftaran tanpa berkas" -> sukses tanpa berkas',
+  'npm run uploads:purge -> unggahan tak tertaut > 24 jam dan berkas yatim terhapus',
+  'log server tanpa nama berkas asli maupun email uji',
+]
 const SECTION = {
   c: '(c) daftar anggota -> setujui',
   d: '(d) kegiatan -> peserta',
@@ -376,6 +436,8 @@ const SECTION = {
   h: '(h) tema admin terang/gelap',
   i: '(i) landing: tema default terang + kolom jebakan formulir',
   f: '(f) peran, logout, sesi',
+  j: '(j) email & lupa kata sandi (SMTP tiruan)',
+  k: '(k) unggah bukti bayar -> admin -> setujui',
 }
 
 function cookieFrom(setCookies) {
@@ -770,6 +832,426 @@ async function dbFlows(page) {
     const again = await page.waitFor('location.pathname === "/admin/login"')
     record(S, DB_FLOWS.f[2], atLogin && again, diagF1 + (again ? '' : ` DIAG2 url=${await page.eval('location.pathname').catch(() => '?')}`))
   }
+
+  // (j) Email & lupa kata sandi (R15). SMTP TIRUAN lokal; tidak ada email keluar.
+  {
+    const S = SECTION.j
+    const J = DB_FLOWS.j
+    if (!smtp) {
+      for (const n of J) skip(S, n, 'TIDAK DIJALANKAN: SMTP tiruan gagal dijalankan')
+    } else {
+      const rcpt = (addr) => (m) => m.rcptTo.includes(addr)
+      const outboxStatus = async (addr, want, ms = 8000) => {
+        const end = Date.now() + ms
+        let st = ''
+        while (Date.now() < end) {
+          const [r] = await conn.query('SELECT status FROM email_outbox WHERE penerima = ? ORDER BY id DESC LIMIT 1', [addr])
+          st = r[0]?.status ?? ''
+          if (st === want) return st
+          await sleep(200)
+        }
+        return st
+      }
+      const newPending = async (nama, email) => {
+        const year = new Date(Date.now() + 7 * 3600_000).getUTCFullYear()
+        await http('POST', '/api/public/registrations', {
+          headers: { origin: ORIGIN },
+          body: { nama, email, institusi: 'Universitas Email E2E', tahun_daftar: year, persetujuan_privasi: true },
+        })
+        const [rows] = await conn.query("SELECT r.id FROM registrations r JOIN members m ON m.id = r.anggota_id WHERE m.email = ? AND r.status = 'Pending'", [email])
+        return rows[0]?.id
+      }
+      const approveInBrowser = async (regId) => {
+        await page.goto(`${BASE}/admin/pendaftaran/${regId}`)
+        await page.clickButton('Setujui')
+        await page.clickButton('Ya, setujui dan terbitkan Member ID')
+        return page.waitFor('/Member ID terbit: \\S+/.test(document.body.innerText)')
+      }
+      const restartSmtp = async () => {
+        smtp = await startFakeSmtp({ port: smtpPort })
+      }
+
+      // j0: email dari persetujuan (c).
+      {
+        const email = `pemohon-${tag}@e2e-test.example`
+        const [m] = await conn.query('SELECT member_id FROM members WHERE email = ?', [email])
+        const memberId = m[0]?.member_id ?? ''
+        const got = await smtp.waitFor(rcpt(email), 8000)
+        const html = got ? got.raw : ''
+        record(
+          S,
+          J[0],
+          !!got && !!memberId && got.text.includes(memberId) && got.rcptTo.length === 1 && /multipart\/alternative/.test(got.headers['content-type']?.[0] ?? '') && !/<img|src=/i.test(html) && (await outboxStatus(email, 'sent')) === 'sent',
+          got ? `rcpt=${got.rcptTo.length}` : 'email tidak tertangkap',
+        )
+      }
+
+      await loginViaForm(page, BASE, creds.superEmail, creds.superPw)
+      await page.waitFor('location.pathname === "/admin"')
+
+      // j1: tolak di panel + nama ber-CR/LF.
+      {
+        const email = `tolak-${tag}@e2e-test.example`
+        const year = new Date(Date.now() + 7 * 3600_000).getUTCFullYear()
+        const [mi] = await conn.query("INSERT INTO members (nama, email, institusi, tahun_daftar, status) VALUES (?, ?, 'X', ?, 'Pending')", [
+          `Ditolak ${tag}\r\nBcc: korban-${tag}@e2e-test.example\r\nSubject: palsu`,
+          email,
+          year,
+        ])
+        const [ri] = await conn.query("INSERT INTO registrations (anggota_id, status, persetujuan_privasi_at) VALUES (?, 'Pending', UTC_TIMESTAMP())", [mi.insertId])
+        const alasan = `Bukti bayar <b>tidak</b> terbaca ${tag}`
+        await page.goto(`${BASE}/admin/pendaftaran/${ri.insertId}`)
+        await page.waitFor('document.querySelector("#alasan")')
+        await page.fill('#alasan', alasan)
+        await page.clickButton('Tolak')
+        await page.clickButton('Ya, tolak pendaftaran')
+        const done = await page.waitFor('/Pendaftaran ditolak/.test(document.body.innerText)')
+        const got = await smtp.waitFor(rcpt(email), 8000)
+        const injected = smtp.messages.some((x) => x.rcptTo.some((a) => a.startsWith('korban-')))
+        record(
+          S,
+          J[1],
+          done && !!got && got.text.includes(alasan) && got.raw.includes('&lt;b&gt;tidak&lt;/b&gt;') && got.rcptTo.length === 1 && !got.headers.bcc && got.headers.subject.length === 1 && !injected,
+          got ? `bcc=${!!got.headers.bcc}; subject=${got.headers.subject.length}; injeksi=${injected}` : 'email tidak tertangkap',
+        )
+      }
+
+      // j2: SMTP mati -> aksi tetap sukses -> failed -> flush -> sent.
+      {
+        const email = `mati-${tag}@e2e-test.example`
+        const regId = await newPending(`Pemohon Mati ${tag}`, email)
+        await smtp.close()
+        const ok = await approveInBrowser(regId)
+        const failed = await outboxStatus(email, 'failed')
+        await restartSmtp()
+        // Asinkron (bukan spawnSync): SMTP tiruan hidup di proses ini dan harus tetap melayani selama flush berjalan.
+        const flush = await runNode(['--conditions=react-server', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', 'scripts/mail-flush.mjs'], {
+          ...process.env,
+          DB_NAME: TEST_DB,
+          ...smtpEnv(),
+        })
+        const sent = await outboxStatus(email, 'sent', 3000)
+        const got = await smtp.waitFor(rcpt(email), 5000)
+        const out = `${flush.stdout ?? ''}${flush.stderr ?? ''}`
+        record(
+          S,
+          J[2],
+          ok && failed === 'failed' && flush.status === 0 && /terkirim=[1-9]/.test(out) && !out.includes('@') && sent === 'sent' && !!got,
+          `aksi=${ok}; antrean=${failed}; flush exit=${flush.status} ${/terkirim=\d+/.exec(out)?.[0] ?? ''}; akhir=${sent}`,
+        )
+      }
+
+      // j3 + j4: antrean & Kirim ulang.
+      {
+        const nama = `Pemohon Ulang ${tag}`
+        const email = `ulang-${tag}@e2e-test.example`
+        const regId = await newPending(nama, email)
+        await smtp.close()
+        await approveInBrowser(regId)
+        const failed = await outboxStatus(email, 'failed')
+        await restartSmtp()
+        const [mm] = await conn.query('SELECT member_id FROM members WHERE email = ?', [email])
+        const memberId = mm[0]?.member_id ?? '??'
+        await page.goto(`${BASE}/admin/antrean-email?status=failed`)
+        const listed = await page.waitFor(`[...document.querySelectorAll('table.adm-table tbody tr')].some((tr) => tr.innerText.includes('Gagal') && tr.innerText.includes('ul***@e2e-test.example'))`)
+        const body = await page.text()
+        const noContent = !body.includes(memberId) && !body.includes('Simpan Member ID') && !body.includes(email)
+        const lp = await http('POST', '/api/admin/login', { headers: { origin: ORIGIN }, body: { email: creds.pengurusEmail, password: creds.pengurusPw } })
+        const pr = await http('GET', '/admin/antrean-email', { cookie: cookieFrom(lp.headers.getSetCookie?.() ?? []) })
+        const pDenied = ([303, 307, 308].includes(pr.status) && new URL(pr.headers.get('location') || '/', BASE).pathname === '/admin') || !pr.text.includes('e2e-test.example')
+        record(S, J[3], failed === 'failed' && listed && noContent && pDenied, `antrean=${failed}; tampil=${listed}; tanpa isi=${noContent}; pengurus ${pr.status}`)
+
+        await page.clickButton('Kirim ulang')
+        await page.clickButton('Ya, kirim ulang')
+        const resent = await page.waitFor('/Email terkirim\\./.test(document.body.innerText)')
+        const got = await smtp.waitFor(rcpt(email), 5000)
+        const [au] = await conn.query("SELECT COUNT(*) AS n FROM audit_log WHERE aksi = 'email.resend' AND detail LIKE 'kirim ulang manual: sent%'")
+        record(S, J[4], resent && !!got && got.text.includes(memberId) && Number(au[0]?.n) >= 1 && (await outboxStatus(email, 'sent', 2000)) === 'sent')
+      }
+
+      // j5: lupa sandi, jawaban identik.
+      let token = ''
+      {
+        const ask = async (email) => {
+          const t0 = Date.now()
+          const r = await http('POST', '/api/admin/lupa-sandi', { headers: { origin: ORIGIN }, body: { email } })
+          return { status: r.status, text: r.text, ms: Date.now() - t0 }
+        }
+        const n0 = smtp.messages.length
+        const known = await ask(creds.pengurusEmail)
+        const unknown = await ask(`tidak-ada-${tag}@e2e-test.example`)
+        const got = await smtp.waitFor(rcpt(creds.pengurusEmail), 8000)
+        token = /\/admin\/atur-ulang\/([A-Za-z0-9_-]{43})/.exec(got?.text ?? '')?.[1] ?? ''
+        const onlyKnown = smtp.messages.slice(n0).every((m) => m.rcptTo.includes(creds.pengurusEmail))
+        const same = known.status === 200 && unknown.status === 200 && known.text === unknown.text
+        const timing = Math.abs(known.ms - unknown.ms) < 350 && known.ms >= 650 && unknown.ms >= 650
+        const [rows] = await conn.query('SELECT token_hash FROM admin_password_resets')
+        const hashOnly = rows.length >= 1 && rows.every((r) => r.token_hash !== token)
+        record(S, J[4 + 1], same && timing && !!token && onlyKnown && hashOnly && got.text.includes(`${BASE}/admin/atur-ulang/`), `status ${known.status}/${unknown.status}; isi sama=${known.text === unknown.text}; durasi ${known.ms}/${unknown.ms} ms; token=${token ? 'ada' : 'tidak'}`)
+      }
+
+      // j6: atur ulang.
+      {
+        const lp = await http('POST', '/api/admin/login', { headers: { origin: ORIGIN }, body: { email: creds.pengurusEmail, password: creds.pengurusPw } })
+        const oldCookie = cookieFrom(lp.headers.getSetCookie?.() ?? [])
+        const pageOk = await http('GET', `/admin/atur-ulang/${token}`)
+        const wrong = await http('POST', '/api/admin/atur-ulang', { headers: { origin: ORIGIN }, body: { token: 'x'.repeat(43), baru: 'Kuda-Biru-Lompat-E2E', konfirmasi: 'Kuda-Biru-Lompat-E2E' } })
+        const weak = await http('POST', '/api/admin/atur-ulang', { headers: { origin: ORIGIN }, body: { token, baru: 'password123', konfirmasi: 'password123' } })
+        const [still] = await conn.query('SELECT COUNT(*) AS n FROM admin_password_resets WHERE dipakai_pada IS NULL')
+        const newPw = `Baru-${randomBytes(12).toString('base64url')}`
+        await page.goto(`${BASE}/admin/atur-ulang/${token}`)
+        await page.waitFor('document.querySelector("#reset-baru")')
+        await page.fill('#reset-baru', newPw)
+        await page.fill('#reset-konfirmasi', newPw)
+        await page.clickButton('Simpan kata sandi baru')
+        const done = await page.waitFor('/Kata sandi diperbarui/.test(document.body.innerText)')
+        const me = await http('GET', '/api/admin/me', { cookie: oldCookie })
+        const [sess] = await conn.query('SELECT COUNT(*) AS n FROM admin_sessions s JOIN admins a ON a.id = s.admin_id WHERE a.email = ?', [creds.pengurusEmail])
+        const reuse = await http('POST', '/api/admin/atur-ulang', { headers: { origin: ORIGIN }, body: { token, baru: `${newPw}x`, konfirmasi: `${newPw}x` } })
+        const login = await http('POST', '/api/admin/login', { headers: { origin: ORIGIN }, body: { email: creds.pengurusEmail, password: newPw } })
+        if (login.status === 200) creds.pengurusPw = newPw
+        record(
+          S,
+          J[6],
+          pageOk.status === 200 && /Kata sandi baru/.test(pageOk.text) && wrong.status === 400 && wrong.json?.code === 'invalid_token' &&
+            weak.status === 400 && weak.json?.field === 'baru' && Number(still[0]?.n) === 1 && done && me.status === 401 && Number(sess[0]?.n) === 0 &&
+            reuse.status === 400 && reuse.json?.code === 'invalid_token' && login.status === 200,
+          `halaman ${pageOk.status}; salah ${wrong.status}; lemah ${weak.status}; token tetap=${still[0]?.n}; browser=${done}; me lama ${me.status}; sesi=${sess[0]?.n}; ulang ${reuse.status}; login ${login.status}`,
+        )
+      }
+
+      // j7: kedaluwarsa.
+      {
+        const n0 = smtp.messages.length
+        const r = await http('POST', '/api/admin/lupa-sandi', { headers: { origin: ORIGIN }, body: { email: creds.pengurusEmail } })
+        const got = await smtp.waitFor((m) => smtp.messages.indexOf(m) >= n0 && m.rcptTo.includes(creds.pengurusEmail), 8000)
+        const t2 = /\/admin\/atur-ulang\/([A-Za-z0-9_-]{43})/.exec(got?.text ?? '')?.[1] ?? ''
+        await conn.query('UPDATE admin_password_resets SET kedaluwarsa = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE dipakai_pada IS NULL')
+        const pg = await http('GET', `/admin/atur-ulang/${t2}`)
+        const api = await http('POST', '/api/admin/atur-ulang', { headers: { origin: ORIGIN }, body: { token: t2, baru: 'Kuda-Biru-Lompat-E2E', konfirmasi: 'Kuda-Biru-Lompat-E2E' } })
+        record(S, J[7], r.status === 200 && !!t2 && /tidak valid, sudah kedaluwarsa/.test(pg.text) && !/id="reset-baru"/.test(pg.text) && api.status === 400 && api.json?.code === 'invalid_token', `token=${t2 ? 'ada' : 'tidak'}; api ${api.status}`)
+        token = `${token}|${t2}`
+      }
+
+      // j8: log server.
+      {
+        await sleep(300)
+        const log = server?.logText?.() ?? ''
+        const tokens = token.split('|').filter(Boolean)
+        const leaks = [/[A-Za-z0-9._%+-]+@e2e-test\.example/.test(log) ? 'email' : '', ...tokens.map((t) => (log.includes(t) ? 'token' : ''))].filter(Boolean)
+        record(S, J[8], leaks.length === 0 && /email terkirim/.test(log), leaks.join(',') || 'bersih')
+      }
+    }
+  }
+
+  // (k) Unggah bukti bayar (R16): formulir /daftar + berkas di browser -> Pending -> admin membuka bukti -> setujui.
+  {
+    const S = SECTION.k
+    const K = DB_FLOWS.k
+    if (!uploadDir || !fixturesDir) {
+      for (const n of K) skip(S, n, 'TIDAK DIJALANKAN: folder unggah uji gagal dibuat')
+    } else {
+      const ORIGIN = BASE
+      const png = fx.makePng({ width: 8, height: 8, rgb: [10, 120, 200] })
+      const pngPath = path.join(fixturesDir, 'bukti-asli-rahasia.png')
+      const fakePath = path.join(fixturesDir, 'palsu-rahasia.png')
+      await writeFile(pngPath, png)
+      await writeFile(fakePath, 'ini teks biasa, bukan gambar <script>alert(1)</script>')
+      const setFile = async (abs) => {
+        const r = await page.cdp('Runtime.evaluate', { expression: 'document.querySelector("input[name=bukti_berkas]")' })
+        if (!r?.result?.objectId) return false
+        await page.cdp('DOM.enable')
+        await page.cdp('DOM.setFileInputFiles', { files: [abs], objectId: r.result.objectId })
+        return true
+      }
+      const openForm = async (nama, email) => {
+        await page.goto(`${BASE}/daftar`)
+        await page.waitFor('(() => { const el = document.querySelector("input[name=bukti_berkas]"); return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps")) })()', 15_000)
+        page.clearRequests()
+        await page.fill('input[name=nama]', nama)
+        await page.fill('input[name=email]', email)
+        await page.fill('input[name=institusi]', 'Universitas Unggah E2E')
+        await page.eval('(() => { const c = document.querySelector("input[name=persetujuan]"); if (c && !c.checked) c.click(); return true })()')
+      }
+      const posts = () => page.requests().filter((q) => q.method === 'POST')
+      const pathOf = (q) => new URL(q.url).pathname
+
+      // k0: formulir + berkas.
+      const nama = `Pengunggah E2E ${tag}`
+      const email = `unggah-${tag}@e2e-test.example`
+      await openForm(nama, email)
+      const setOk = await setFile(pngPath)
+      const shown = await page.waitFor('/Berkas dipilih: bukti-asli-rahasia\\.png/.test(document.body.innerText)', 5000)
+      await page.clickButton('Kirim pendaftaran')
+      const success = await page.waitFor('/Pendaftaran diterima/.test(document.body.innerText)', 20_000)
+      const ps = posts()
+      const iu = ps.findIndex((q) => pathOf(q) === '/api/public/uploads')
+      const ir = ps.findIndex((q) => pathOf(q) === '/api/public/registrations')
+      const [rows] = await conn.query(
+        `SELECT r.id AS reg, u.id AS up, u.mime, u.ukuran, u.path FROM registrations r
+           JOIN members m ON m.id = r.anggota_id JOIN uploads u ON u.registration_id = r.id
+          WHERE m.email = ? AND r.status = 'Pending' AND u.status = 'linked'`,
+        [email],
+      )
+      const row = rows[0]
+      record(
+        S,
+        K[0],
+        setOk && shown && success && iu >= 0 && ir > iu && ps[iu].status === 200 && ps[ir].status === 200 && rows.length === 1 && row.mime === 'image/png' && Number(row.ukuran) === png.length,
+        `berkas=${setOk && shown}; uploads ${ps[iu]?.status ?? '-'}; registrations ${ps[ir]?.status ?? '-'}; tertaut ${rows.length}`,
+      )
+      const regId = row?.reg
+      const upId = row?.up ?? ''
+
+      // k1: di disk, nama acak; tidak tersaji publik.
+      {
+        const abs = row ? path.join(uploadDir, ...row.path.split('/')) : ''
+        const onDisk = !!row && existsSync(abs) && /^[0-9a-f]{2}\/[0-9a-f]{32}\.png$/.test(row.path) && !row.path.includes('rahasia')
+        const probes = row ? [`/${row.path}`, `/uploads/${row.path}`, `/landing/${row.path}`, `/api/public/uploads/${upId}`, `/_next/static/${row.path}`] : []
+        const leaks = []
+        for (const p of probes) {
+          const r = await fetch(`${BASE}${p}`, { redirect: 'manual' })
+          const ct = r.headers.get('content-type') || ''
+          if (r.status === 200 && ct.startsWith('image/')) leaks.push(p)
+          await r.arrayBuffer().catch(() => {})
+        }
+        record(S, K[1], onDisk && leaks.length === 0, leaks.join(', ') || (onDisk ? 'acak, tidak tersaji' : 'berkas tidak ada'))
+      }
+
+      // k2: panel admin -> "Lihat bukti" -> browser membuka gambar.
+      await loginViaForm(page, BASE, creds.superEmail, creds.superPw)
+      await page.waitFor('location.pathname === "/admin"')
+      await page.goto(`${BASE}/admin/pendaftaran/${regId}`)
+      const link = await page.waitFor(
+        `[...document.querySelectorAll('a')].some((a) => a.textContent.trim() === 'Lihat bukti' && a.getAttribute('href') === ${JSON.stringify(`/admin/berkas/${upId}`)} && a.target === '_blank' && /noopener/.test(a.rel))`,
+        15_000,
+      )
+      await page.goto(`${BASE}/admin/berkas/${upId}`)
+      const ctype = await page.eval('document.contentType').catch(() => '')
+      const why = ctype === 'image/png' ? '' : `; isi=${String(await page.eval('document.body ? document.body.innerText.slice(0, 120) : ""').catch(() => '')).replace(/\s+/g, ' ')}`
+      record(S, K[2], link && ctype === 'image/png', `tautan=${link}; contentType=${ctype}${why}`)
+
+      // k3: header + isi + audit.
+      const loginRes = await http('POST', '/api/admin/login', { headers: { origin: BASE }, body: { email: creds.superEmail, password: creds.superPw } })
+      const superCookie = cookieFrom(loginRes.headers.getSetCookie?.() ?? [])
+      const getFile = (id, cookie, q = '') => fetch(`${BASE}/admin/berkas/${id}${q}`, { headers: { cookie, 'x-forwarded-for': nextIp() }, redirect: 'manual' })
+      {
+        const res = await getFile(upId, superCookie)
+        const buf = Buffer.from(await res.arrayBuffer())
+        const h = (k) => res.headers.get(k) || ''
+        const okHead =
+          res.status === 200 &&
+          h('content-type') === 'image/png' &&
+          h('x-content-type-options') === 'nosniff' &&
+          h('content-security-policy') === "sandbox; default-src 'none'" &&
+          /no-store/.test(h('cache-control')) &&
+          /^inline; filename="bukti-bayar-\d+-[0-9a-f]{8}\.png"$/.test(h('content-disposition')) &&
+          !h('set-cookie')
+        const dl = await getFile(upId, superCookie, '?unduh=1')
+        await dl.arrayBuffer()
+        const okDl = dl.status === 200 && /^attachment; filename="bukti-bayar-/.test(dl.headers.get('content-disposition') || '')
+        const [aud] = await conn.query("SELECT aksi, detail FROM audit_log WHERE entitas = 'uploads' AND entitas_id = ? ORDER BY id", [upId])
+        const views = aud.filter((a) => a.aksi === 'upload.view').length
+        const dls = aud.filter((a) => a.aksi === 'upload.download').length
+        const clean = aud.every((a) => !/@|rahasia/.test(a.detail || ''))
+        record(S, K[3], okHead && buf.equals(png) && okDl && views >= 2 && dls === 1 && clean, `status ${res.status}; csp "${h('content-security-policy')}"; cd "${h('content-disposition')}"; audit view=${views} unduh=${dls}`)
+      }
+
+      // k4: akses tanpa sesi / sesi palsu / peran / id lain.
+      {
+        const none = await getFile(upId, '')
+        await none.arrayBuffer()
+        const fakeName = cookieFrom(loginRes.headers.getSetCookie?.() ?? []).split('=')[0] || 'inapr_admin'
+        const fake = await getFile(upId, `${fakeName}=${'A'.repeat(43)}`)
+        await fake.arrayBuffer()
+        const pl = await http('POST', '/api/admin/login', { headers: { origin: BASE }, body: { email: creds.pengurusEmail, password: creds.pengurusPw } })
+        const peng = await getFile(upId, cookieFrom(pl.headers.getSetCookie?.() ?? []))
+        await peng.arrayBuffer()
+        const rnd = await getFile('0'.repeat(32), superCookie)
+        await rnd.arrayBuffer()
+        const tmp = fx.fileForm(fx.makePng())
+        const upTemp = await fetch(`${BASE}/api/public/uploads`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': tmp.contentType, 'x-forwarded-for': nextIp() }, body: tmp.body })
+        const tempId = (await upTemp.json().catch(() => ({})))?.id ?? ''
+        const tmpRes = await getFile(tempId || 'f'.repeat(32), superCookie)
+        await tmpRes.arrayBuffer()
+        const loc = none.headers.get('location') || ''
+        record(
+          S,
+          K[4],
+          none.status === 307 && /\/admin\/login$/.test(new URL(loc, BASE).pathname) && fake.status === 401 && peng.status === 200 && rnd.status === 404 && upTemp.status === 200 && tmpRes.status === 404,
+          `tanpa ${none.status}; palsu ${fake.status}; pengurus ${peng.status}; acak ${rnd.status}; temp ${tmpRes.status}`,
+        )
+      }
+
+      // k5: setujui.
+      {
+        await page.goto(`${BASE}/admin/pendaftaran/${regId}`)
+        await page.waitFor('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Setujui")')
+        await page.clickButton('Setujui')
+        await page.waitFor('[...document.querySelectorAll("button")].some((b) => b.textContent.trim().startsWith("Ya, setujui"))')
+        await page.clickButton('Ya, setujui dan terbitkan Member ID')
+        const ok = await page.waitFor('/Member ID terbit: \\S+/.test(document.body.innerText)')
+        const [m] = await conn.query("SELECT COUNT(*) AS n FROM members WHERE email = ? AND status = 'Active' AND member_id IS NOT NULL", [email])
+        record(S, K[5], ok && Number(m[0]?.n) === 1)
+      }
+
+      // k6: berkas palsu -> 415 -> kirim tanpa berkas.
+      {
+        const nama2 = `Pengunggah Palsu ${tag}`
+        const email2 = `unggah-palsu-${tag}@e2e-test.example`
+        await openForm(nama2, email2)
+        await setFile(fakePath)
+        await page.clickButton('Kirim pendaftaran')
+        const box = await page.waitFor('/Berkas bukti bayar belum terunggah/.test(document.body.innerText) && /tidak didukung/.test(document.body.innerText)', 15_000)
+        const p1 = posts()
+        const u415 = p1.find((q) => pathOf(q) === '/api/public/uploads')?.status
+        const noReg = !p1.some((q) => pathOf(q) === '/api/public/registrations')
+        await page.clickButton('Kirim pendaftaran tanpa berkas')
+        const success2 = await page.waitFor('/Pendaftaran diterima/.test(document.body.innerText)', 15_000)
+        const [r2] = await conn.query(
+          `SELECT r.id, (SELECT COUNT(*) FROM uploads u WHERE u.registration_id = r.id) AS n FROM registrations r
+             JOIN members m ON m.id = r.anggota_id WHERE m.email = ? AND r.status = 'Pending'`,
+          [email2],
+        )
+        record(S, K[6], box && u415 === 415 && noReg && success2 && r2.length === 1 && Number(r2[0].n) === 0, `upload ${u415}; daftar sebelum pilihan=${!noReg}; sukses=${success2}`)
+      }
+
+      // k7: uploads:purge.
+      {
+        await conn.query('UPDATE uploads SET created_at = UTC_TIMESTAMP() - INTERVAL 25 HOUR WHERE status = ?', ['temp'])
+        const [tempRows] = await conn.query("SELECT path FROM uploads WHERE status = 'temp'")
+        const orphanRel = `ab/${'ab'.repeat(16)}.png`
+        const orphanAbs = path.join(uploadDir, 'ab', `${'ab'.repeat(16)}.png`)
+        await import('node:fs/promises').then((f) => f.mkdir(path.dirname(orphanAbs), { recursive: true }))
+        await writeFile(orphanAbs, fx.makePng())
+        const old = new Date(Date.now() - 3 * 3600_000)
+        await utimes(orphanAbs, old, old)
+        const out = await runNode(['--conditions=react-server', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', 'scripts/uploads-purge.mjs'], {
+          ...process.env,
+          DB_NAME: TEST_DB,
+          UPLOAD_DIR: uploadDir,
+        })
+        const [left] = await conn.query("SELECT COUNT(*) AS n FROM uploads WHERE status = 'temp'")
+        const tempGone = tempRows.every((r) => !existsSync(path.join(uploadDir, ...r.path.split('/'))))
+        const linkedKept = row ? existsSync(path.join(uploadDir, ...row.path.split('/'))) : false
+        const m = /temp_dihapus=(\d+).*yatim_dihapus=(\d+)/.exec(out.stdout)
+        record(
+          S,
+          K[7],
+          out.status === 0 && Number(left[0].n) === 0 && tempGone && !existsSync(orphanAbs) && linkedKept && !!m && Number(m[1]) >= 1 && Number(m[2]) >= 1 && !/rahasia|@/.test(out.stdout + out.stderr),
+          `exit ${out.status}; ${out.stdout.trim().split('\n').pop() ?? ''}; ${orphanRel}`,
+        )
+      }
+
+      // k8: log.
+      {
+        await sleep(300)
+        const log = server?.logText?.() ?? ''
+        const leaks = [/rahasia/.test(log) ? 'nama berkas' : '', /[A-Za-z0-9._%+-]+@e2e-test\.example/.test(log) ? 'email' : '', log.includes(uploadDir) ? 'UPLOAD_DIR' : ''].filter(Boolean)
+        record(S, K[8], leaks.length === 0 && /\[api\] uploads tolak:/.test(log), leaks.join(',') || 'bersih')
+      }
+    }
+  }
 }
 
 // ---------- main ----------
@@ -786,6 +1268,20 @@ watchdog.unref()
 try {
   progress(`mulai (batas total ${Math.round(TOTAL_TIMEOUT_MS / 60_000)} mnt, DB uji ${TEST_DB})`)
   await prepareDb()
+  try {
+    uploadDir = await mkdtemp(path.join(os.tmpdir(), 'inapr-e2e-upl-'))
+    fixturesDir = await mkdtemp(path.join(os.tmpdir(), 'inapr-e2e-fx-'))
+  } catch {
+    uploadDir = ''
+    fixturesDir = ''
+  }
+  try {
+    smtp = await startFakeSmtp()
+    smtpPort = smtp.port
+    progress(`SMTP tiruan di 127.0.0.1:${smtpPort}`)
+  } catch {
+    smtp = null
+  }
   if (await buildAndStart()) {
     progress('(a) rute situs')
     await siteRoutes()
@@ -804,7 +1300,9 @@ try {
 } catch (err) {
   record('harness', 'e2e berjalan tanpa galat tak terduga', false, err?.code || err?.message || err?.name || 'galat')
 } finally {
-  progress('membersihkan (browser, server, DB uji)')
+  progress('membersihkan (browser, server, SMTP tiruan, DB uji)')
+  if (smtp) await smtp.close().catch(() => {})
+  for (const d of [uploadDir, fixturesDir]) if (d) await rm(d, { recursive: true, force: true }).catch(() => {})
   if (browser) await Promise.race([browser.close().catch(() => {}), sleep(10_000)])
   if (server) {
     killTree(server)

@@ -95,3 +95,15 @@ export function toParagraphs(text: string | null | undefined): string[] {
     .map((p) => p.trim())
     .filter((p) => p.length > 0)
 }
+
+/** Antrean email (R15). */
+export const EMAIL_STATUS_LABEL: Record<string, string> = {
+  pending: 'Menunggu',
+  sent: 'Terkirim',
+  failed: 'Gagal',
+}
+
+export const EMAIL_KIND_LABEL: Record<string, string> = {
+  member_approved: 'Anggota disetujui',
+  member_rejected: 'Pendaftaran ditolak',
+}

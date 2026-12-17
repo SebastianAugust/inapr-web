@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { cx, fieldLabel } from '@/lib/ui'
 
 const control =
@@ -94,6 +94,67 @@ export function TextField({
         spellCheck={false}
         className={cx(control, controlBorder(Boolean(error)))}
       />
+    </FieldFrame>
+  )
+}
+
+interface FileFieldProps {
+  id: string
+  name: string
+  label: string
+  accept: string
+  /** Berkas terpilih (untuk teks ringkasan & tombol hapus); null = belum ada. */
+  file: File | null
+  onChange: (file: File | null) => void
+  selectedText?: string
+  removeLabel: string
+  optionalText?: string
+  hint?: string
+  error?: string
+  disabled?: boolean
+}
+
+/**
+ * Input berkas (R16): label terlihat, petunjuk jenis & ukuran, pesan galat (aria-live), ringkasan berkas terpilih,
+ * dan tombol hapus pilihan. Tanpa pratinjau/animasi; isi berkas tidak dibaca di sini.
+ */
+export function FileField({ id, name, label, accept, file, onChange, selectedText, removeLabel, optionalText, hint, error, disabled }: FileFieldProps) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <FieldFrame id={id} label={label} optionalText={optionalText} hint={hint} error={error}>
+      <input
+        ref={input}
+        id={id}
+        name={name}
+        type="file"
+        accept={accept}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.files?.[0] ?? null)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={[describedBy(id, hint, error), file ? `${id}-selected` : ''].filter(Boolean).join(' ') || undefined}
+        className={cx(
+          control,
+          controlBorder(Boolean(error)),
+          'cursor-pointer py-2 file:mr-3 file:cursor-pointer file:rounded file:border file:border-muted file:bg-surface file:px-3 file:py-1 file:font-body file:text-ink',
+        )}
+      />
+      {file && (
+        <p id={`${id}-selected`} className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.92rem]">
+          <span className="min-w-0 break-all">{selectedText}</span>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              if (input.current) input.current.value = ''
+              onChange(null)
+              input.current?.focus()
+            }}
+            className="min-h-11 cursor-pointer text-accent underline disabled:cursor-wait"
+          >
+            {removeLabel}
+          </button>
+        </p>
+      )}
     </FieldFrame>
   )
 }

@@ -3,7 +3,15 @@
  * (pertahanan berlapis). Verifikasi sesi sungguhan tetap di lib/auth/dal.ts (requireAdmin).
  */
 import { allowedOrigins } from '../http.ts'
-import { ADMIN_LOGIN_API, ADMIN_LOGIN_PAGE, isSessionTokenFormat } from './constants.ts'
+import {
+  ADMIN_FORGOT_API,
+  ADMIN_FORGOT_PAGE,
+  ADMIN_LOGIN_API,
+  ADMIN_LOGIN_PAGE,
+  ADMIN_RESET_API,
+  ADMIN_RESET_PAGE_PREFIX,
+  isSessionTokenFormat,
+} from './constants.ts'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -52,7 +60,10 @@ export function isAdminPagePath(pathname: string): boolean {
 /** Rute admin yang boleh diakses tanpa sesi. */
 export function isPublicAdminPath(pathname: string): boolean {
   const p = stripTrailingSlash(pathname)
-  return p === ADMIN_LOGIN_PAGE || p === ADMIN_LOGIN_API
+  if (p === ADMIN_LOGIN_PAGE || p === ADMIN_LOGIN_API) return true
+  // R15: lupa kata sandi. Halaman atur ulang hanya satu segmen token (tanpa sub-path).
+  if (p === ADMIN_FORGOT_PAGE || p === ADMIN_FORGOT_API || p === ADMIN_RESET_API) return true
+  return p.startsWith(ADMIN_RESET_PAGE_PREFIX) && /^[A-Za-z0-9_-]{1,64}$/.test(p.slice(ADMIN_RESET_PAGE_PREFIX.length))
 }
 
 export type AccessDecision =

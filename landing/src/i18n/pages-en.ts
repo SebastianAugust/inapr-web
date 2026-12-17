@@ -81,6 +81,23 @@ export const pagesEn: PagesCopy = {
     rejected: (message) => `The server rejected the data: ${message}`,
     conflict: 'This data has already been registered. Contact the board if you think this is a mistake.',
     rateLimited: 'Too many attempts. Wait a moment, then try again.',
+    upload: {
+      remove: 'Remove file',
+      selected: (name, size) => `Selected file: ${name} (${size}).`,
+      empty: 'The file is empty. Choose another file.',
+      tooLarge: 'The file is larger than 2 MB. Make it smaller (e.g. a screenshot or a small PDF export), then choose it again.',
+      badType: 'Unsupported file type. Choose a JPG or PNG image, or a PDF document.',
+      uploading: 'Uploading file…',
+      failedTitle: 'Payment proof file not uploaded',
+      rejected: (message) => `The server rejected the file: ${message}`,
+      rate: 'Too many uploads from your network. Wait about an hour, or submit without a file.',
+      disabled: 'File upload is currently unavailable on the server.',
+      error: 'The server failed to store the file.',
+      unavailable: 'The upload service could not be reached.',
+      choices:
+        'Your registration has NOT been sent yet. You can choose another file, paste a payment proof link in the link field, or submit without a file (you can send the proof to the board later).',
+      sendWithout: 'Submit registration without file',
+    },
     consent: { before: 'I have read and agree to the ', link: 'privacy policy', after: '.' },
   },
   daftar: {
@@ -92,9 +109,13 @@ export const pagesEn: PagesCopy = {
       email: { label: 'Email', hint: 'Used by the board to contact you. Not shown on the site.' },
       institusi: { label: 'Institution', hint: 'University, research institute, or company.' },
       tahun: { label: 'Registration year', hint: 'The membership year you are applying for.' },
+      berkas: {
+        label: 'Payment proof file',
+        hint: 'JPG/PNG image or PDF document, up to 2 MB. Only the board can see it.',
+      },
       bukti: {
         label: 'Payment proof link',
-        hint: 'Paste a link to the payment proof file (e.g. on cloud storage). Files are not uploaded here.',
+        hint: 'Instead of a file: paste a link to the payment proof (e.g. on cloud storage).',
         placeholder: 'https://…',
       },
     },
@@ -229,7 +250,7 @@ export const pagesEn: PagesCopy = {
         title: 'Data collected',
         body: ['This site only asks for data that you enter yourself through its forms.'],
         list: [
-          'Member registration: name, email, institution, registration year, and (optionally) a payment proof link.',
+          'Member registration: name, email, institution, registration year, and (optionally) a payment proof link or file (JPG/PNG/PDF; visible to the board only).',
           'Activity participant registration: name, email, and (optionally) institution.',
           'Only your theme and language choice are stored in your browser (localStorage). There are no advertising trackers.',
           'Form entries are not stored in the browser and not written to the console.',
@@ -251,7 +272,7 @@ export const pagesEn: PagesCopy = {
       {
         title: 'What is shown on the site',
         body: [
-          'The member directory only shows the name and institution of active members. Email, payment proof links, and other data are never shown.',
+          'The member directory only shows the name and institution of active members. Email, payment proof links and files, and other data are never shown.',
         ],
       },
       {

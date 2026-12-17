@@ -87,6 +87,7 @@ const PANEL_PAGES = [
   '/admin/invoice/1',
   '/admin/pengaturan-nomor',
   '/admin/audit-log',
+  '/admin/antrean-email',
 ]
 
 // ---------- tanpa DB ----------
@@ -157,8 +158,8 @@ const DB_CASES = [
   'XSS di nama tampil sebagai teks (ter-escape)',
   'daftar anggota tidak menampilkan nomor keanggotaan lama',
   'ekspor CSV: header 5 kolom (dengan email, R14), tanpa member_id/nomor lama, awalan kutip pada sel rumus',
-  'R8: pengurus tidak bisa membuka pengaturan nomor & audit log (dialihkan)',
-  'R8: superadmin membuka pengaturan nomor & audit log',
+  'R8/R15: pengurus tidak bisa membuka pengaturan nomor, audit log, antrean email (dialihkan)',
+  'R8/R15: superadmin membuka pengaturan nomor, audit log, antrean email',
   'R8: XSS di tema kegiatan & judul berita tampil sebagai teks di panel',
   'R8: peserta dari POST publik tampil di daftar peserta admin',
   'R8: ekspor CSV peserta aman (header tetap, awalan kutip pada rumus)',
@@ -264,11 +265,13 @@ async function dbSuite() {
     // ---------- R8 ----------
     r = await req('GET', '/admin/pengaturan-nomor', { cookie: pengCookie })
     const r2 = await req('GET', '/admin/audit-log', { cookie: pengCookie })
+    const r2b = await req('GET', '/admin/antrean-email', { cookie: pengCookie })
     const deniedPage = (x) => ([302, 303, 307, 308].includes(x.status) && new URL(x.headers.get('location') || '/', BASE).pathname === '/admin') || !/Penghitung terakhir|<table/i.test(x.text)
-    record(DB_CASES[7], deniedPage(r) && deniedPage(r2), `status ${r.status}/${r2.status}`)
+    record(DB_CASES[7], deniedPage(r) && deniedPage(r2) && deniedPage(r2b), `status ${r.status}/${r2.status}/${r2b.status}`)
     r = await req('GET', '/admin/pengaturan-nomor', { cookie: supCookie })
     const r3 = await req('GET', '/admin/audit-log', { cookie: supCookie })
-    record(DB_CASES[8], r.status === 200 && /Penghitung terakhir/.test(r.text) && r3.status === 200 && /<table/.test(r3.text))
+    const r4 = await req('GET', '/admin/antrean-email', { cookie: supCookie })
+    record(DB_CASES[8], r.status === 200 && /Penghitung terakhir/.test(r.text) && r3.status === 200 && /<table/.test(r3.text) && r4.status === 200 && /Antrean email/.test(r4.text))
 
     const xssTema = `<svg onload=alert(1)> Kegiatan ${tag}`
     const [act] = await conn.query(

@@ -39,7 +39,7 @@ export function validateEmail(value: string): FieldError | null {
   return EMAIL.test(text) ? null : { code: 'email' }
 }
 
-/** Opsional: kosong boleh; bila diisi harus tautan http(s) maks. 2000 karakter. Tanpa unggah berkas. */
+/** Opsional: kosong boleh; bila diisi harus tautan http(s) maks. 2000 karakter. (Berkas: src/lib/upload.ts.) */
 export function validateOptionalUrl(value: string): FieldError | null {
   const text = value.trim()
   if (!text) return null

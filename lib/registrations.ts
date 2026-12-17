@@ -30,6 +30,8 @@ export type RegistrationInput = {
   institusi: unknown
   tahun_daftar: unknown
   bukti_bayar?: unknown
+  /** R16: id unggahan (POST /api/public/uploads) yang ditautkan ke pendaftaran ini. */
+  bukti_bayar_id?: unknown
   persetujuan_privasi: unknown
 }
 
@@ -39,6 +41,7 @@ export type NormalizedRegistration = {
   institusi: string
   tahun_daftar: number
   bukti_bayar: string | null
+  bukti_bayar_id: string | null
 }
 
 /** Normalisasi + validasi sesuai KONTRAK-DATA (melempar InvalidInput). Murni kecuali tanggal sekarang. */
@@ -51,31 +54,67 @@ export function normalizeRegistration(input: RegistrationInput, now: Date = new 
     institusi: reqText(input.institusi, 'institusi', 200, 2),
     tahun_daftar: reqInt(input.tahun_daftar, 'tahun_daftar', year, year + 1),
     bukti_bayar: optHttpUrl(input.bukti_bayar, 'bukti_bayar', 2000),
+    bukti_bayar_id: optUploadId(input.bukti_bayar_id),
   }
 }
 
-/** Satu transaksi: member Pending + registrations Pending. */
+function optUploadId(v: unknown): string | null {
+  if (v === undefined || v === null || v === '') return null
+  if (typeof v !== 'string' || !/^[0-9a-f]{32}$/.test(v)) throw new InvalidInput('bukti_bayar_id')
+  return v
+}
+
+export type SubmitFailCode = GuardFailCode | 'invalid_upload'
+
+/**
+ * Satu transaksi: member Pending + registrations Pending (+ R16: tautkan unggahan bukti bayar).
+ * Unggahan diperiksa SEBELUM cek email duplikat (FOR UPDATE: harus `temp`, < 24 jam, belum tertaut), agar jawaban
+ * untuk id tidak valid sama untuk email baru maupun lama (tidak membuka jalan menebak email terdaftar).
+ * Email duplikat -> unggahan TIDAK ditautkan; barisnya dihapus (berkas disapu uploads:purge sebagai berkas yatim).
+ */
 export async function submitRegistration(
   input: RegistrationInput,
-): Promise<Result<{ duplicate: boolean }, GuardFailCode>> {
+): Promise<Result<{ duplicate: boolean }, SubmitFailCode>> {
   try {
     const data = normalizeRegistration(input)
     return await tx(async (t) => {
+      if (data.bukti_bayar_id) {
+        const up = await t.select<{ id: string }>(
+          `SELECT id FROM uploads WHERE id = ? AND status = 'temp' AND registration_id IS NULL
+              AND created_at >= UTC_TIMESTAMP() - INTERVAL 24 HOUR FOR UPDATE`,
+          [data.bukti_bayar_id],
+        )
+        if (up.length === 0) throw new Abort('invalid_upload')
+      }
       const existing = await t.select<{ id: number }>('SELECT id FROM members WHERE email = ? LIMIT 1', [data.email])
-      if (existing.length > 0) return ok({ duplicate: true })
+      if (existing.length > 0) {
+        // Unggahan tetap "terpakai" (barisnya dihapus; berkasnya disapu uploads:purge) agar memakai ulang id yang sama
+        // menghasilkan jawaban yang sama untuk email baru maupun lama (tidak bisa dipakai menebak email terdaftar).
+        if (data.bukti_bayar_id) await t.run("DELETE FROM uploads WHERE id = ? AND status = 'temp'", [data.bukti_bayar_id])
+        return ok({ duplicate: true })
+      }
       const m = await t.run(
         `INSERT INTO members (member_id, nama, email, institusi, tahun_daftar, status, tampil_di_publik)
          VALUES (NULL, ?, ?, ?, ?, 'Pending', 0)`,
         [data.nama, data.email, data.institusi, data.tahun_daftar],
       )
-      await t.run(
+      const reg = await t.run(
         `INSERT INTO registrations (anggota_id, status, bukti_bayar, persetujuan_privasi_at)
          VALUES (?, 'Pending', ?, UTC_TIMESTAMP())`,
         [m.insertId, data.bukti_bayar],
       )
+      if (data.bukti_bayar_id) {
+        const linked = await t.run(
+          `UPDATE uploads SET status = 'linked', registration_id = ?, linked_at = UTC_TIMESTAMP()
+            WHERE id = ? AND status = 'temp' AND registration_id IS NULL`,
+          [reg.insertId, data.bukti_bayar_id],
+        )
+        if (linked.affectedRows !== 1) throw new Abort('invalid_upload')
+      }
       return ok({ duplicate: false })
     })
   } catch (err) {
+    if (err instanceof Abort && err.code === 'invalid_upload') return fail('invalid_upload')
     // Balapan dua permintaan dengan email sama: UNIQUE menolak yang kedua -> tetap satu baris.
     if (err instanceof DbError && err.code === 'duplicate') return ok({ duplicate: true })
     return failFrom('submitRegistration', err)

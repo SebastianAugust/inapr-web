@@ -814,3 +814,12 @@
 .adm-mono {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
+
+/* R16: daftar berkas bukti bayar di detail pendaftaran. */
+.adm-plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+}

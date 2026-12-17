@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { ADMIN_RESPONSE_HEADERS, sessionCookieName } from '@/lib/auth/constants'
+import { ADMIN_RESPONSE_HEADERS, sessionCookieName, UPLOAD_VIEW_CSP, UPLOAD_VIEW_PREFIX } from '@/lib/auth/constants'
 import { decideAdminAccess } from '@/lib/auth/request-guard'
 
 /**
@@ -26,6 +26,9 @@ export function proxy(request: NextRequest) {
     response = NextResponse.next()
   }
   for (const [key, value] of Object.entries(ADMIN_RESPONSE_HEADERS)) response.headers.set(key, value)
+  // R16: penyaji bukti bayar memakai CSP sandbox (bukan hanya frame-ancestors); disamakan agar header mana pun yang
+  // menang (proxy / next.config / route handler) nilainya sama.
+  if (request.nextUrl.pathname.startsWith(UPLOAD_VIEW_PREFIX)) response.headers.set('Content-Security-Policy', UPLOAD_VIEW_CSP)
   return response
 }
 
