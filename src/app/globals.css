@@ -195,6 +195,53 @@
   }
 }
 
+/*
+ * Cadangan tanpa JS untuk isi yang dialirkan (streaming <Suspense>).
+ * React mengirim isi halaman sebagai <div hidden id="S:n"> di akhir <body>, lalu skrip inline $RC memindahkannya
+ * ke tempat pemuat ("Memuat…", data-pemuat). Bila skrip itu tidak berjalan (JS mati, skrip macet, tab latar tanpa
+ * requestAnimationFrame), tanpa aturan ini pemuat tampil selamanya dan isi tetap tersembunyi. Aturan ini bekerja murni
+ * di CSS: begitu isi tiba, pemuat disembunyikan dan isi ditampilkan setelah 3 detik. Bila skrip React berhasil
+ * (normalnya dalam sekitar 0,3 detik), elemen S dan pemuat sudah dibuang sebelum animasi ini sempat jalan.
+ * Tersimpan di layer base karena preflight Tailwind memakai [hidden]{display:none!important} di layer yang sama;
+ * di sini spesifisitas yang menentukan. Elemen disembunyikan dengan visibility/height (bukan display) supaya
+ * animasi berlaku di semua peramban.
+ */
+@layer base {
+  div[hidden][id^="S:"] {
+    display: block !important;
+    visibility: hidden;
+    height: 0;
+    overflow: hidden;
+    /* Isi dirancang untuk latar gelap pembungkus aslinya; di posisi cadangan (akhir <body>) ia harus membawanya sendiri. */
+    background-image: var(--latar-publik);
+    color: var(--color-teks-terang);
+    animation: buka-isi-dialirkan 10ms linear 3s forwards;
+  }
+}
+
+body:has(div[hidden][id^="S:"]) [data-pemuat] {
+  animation: sembunyikan-pemuat 10ms linear 3s forwards;
+}
+
+@keyframes buka-isi-dialirkan {
+  to {
+    visibility: visible;
+    height: auto;
+    padding-top: 48px;
+    overflow: visible;
+  }
+}
+
+@keyframes sembunyikan-pemuat {
+  to {
+    visibility: hidden;
+    height: 0;
+    min-height: 0;
+    margin-block: 0;
+    overflow: hidden;
+  }
+}
+
 @keyframes toast-masuk {
   from {
     opacity: 0;

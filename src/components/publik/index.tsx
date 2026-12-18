@@ -199,7 +199,7 @@ export function Meta({ children, className }: { children: ReactNode; className?:
 /** Placeholder ringan saat bagian berbasis database sedang dimuat (fallback <Suspense>). */
 export function Memuat({ tinggi = "h-64", label = "Memuat", className }: { tinggi?: string; label?: string; className?: string }) {
   return (
-    <div role="status" aria-busy="true" className={cn("flex items-center justify-center rounded-[14px] bg-rose/10 text-teks-terang", tinggi, className)}>
+    <div role="status" aria-busy="true" data-pemuat className={cn("flex items-center justify-center rounded-[14px] bg-rose/10 text-teks-terang", tinggi, className)}>
       <span className="eyebrow">{label}…</span>
     </div>
   );
