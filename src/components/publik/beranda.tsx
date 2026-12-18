@@ -8,6 +8,7 @@ import { LABEL_JENIS_KEGIATAN } from "@/lib/publik/kegiatan";
 import { BIDANG_KAJIAN, langkahDaftar, TENTANG_RINGKAS } from "@/lib/publik/konten";
 import { LABEL_JENIS_PUBLIKASI, LABEL_KATEGORI_BERITA } from "@/lib/publik/label";
 import { tempatPublik } from "@/lib/publik/tautan";
+import { masuk } from "./hero";
 import { Meta, TautanPanah } from "./index";
 
 /** Tombol bersudut hampir siku khas beranda (Mulai daftar, Cari, Buka arsip, Lihat detail). */
@@ -51,23 +52,31 @@ function ringkasAcara(k: KegiatanRingkas): string {
 export function KartuHero({ acara, mode }: { acara: KegiatanRingkas; mode: "berikutnya" | "terakhir" }) {
   const t = bagianTanggal(acara.mulai);
   const berikutnya = mode === "berikutnya";
+  const animasi = masuk(200);
   return (
-    <article className="max-w-[400px] text-teks-terang">
-      <div className="flex items-baseline justify-between gap-4 border-b-2 border-teks-terang pb-2.5">
+    <article
+      data-kartu-hero={mode}
+      className={cn(
+        "rounded-[18px] bg-rose-muda p-[22px] text-tinta lg:w-[400px] lg:rounded-none lg:bg-transparent lg:p-0 lg:text-teks-terang",
+        animasi.className,
+      )}
+      style={animasi.style}
+    >
+      <div className="flex items-baseline justify-between gap-4 lg:border-b-2 lg:border-teks-terang lg:pb-2.5">
         <p className="eyebrow">{berikutnya ? "Acara berikutnya" : "Acara terakhir"}</p>
-        <p className="eyebrow">{berikutnya ? `${t.tgl} ${t.bulanPendek}` : "Selesai"}</p>
+        <p className="eyebrow hidden lg:block">{berikutnya ? `${t.tgl} ${t.bulanPendek}` : "Selesai"}</p>
       </div>
-      <h2 className="mt-4 text-[1.875rem] leading-[1.15] font-semibold tracking-[-0.01em] lg:text-[2.25rem]">{acara.judul}</h2>
-      <p className="mt-3 text-[1.0625rem] leading-relaxed">
+      <h2 className="mt-2 text-[1.5rem] leading-[1.2] font-semibold tracking-[-0.01em] lg:mt-3 lg:text-[2rem] lg:leading-[1.15]">{acara.judul}</h2>
+      <p className="mt-2 text-[0.9375rem] leading-relaxed lg:mt-2.5 lg:text-[1rem]">
         {berikutnya
           ? ringkasAcara(acara)
           : `${t.tgl} ${t.bulan} ${t.tahun}${tempatPublik(acara.lokasiAtauTautan) ? ` · ${tempatPublik(acara.lokasiAtauTautan)}` : ""}. Rekaman dan materi ada di arsip.`}
       </p>
       <Link
         href={berikutnya ? `/kegiatan/${acara.slug}` : "/kegiatan#sebelumnya"}
-        className={cn(TOMBOL_SIKU, "mt-6 border-2 border-teks-terang hover:bg-rose/10")}
+        className="mt-5 inline-flex min-h-12 items-center justify-center rounded-full bg-tinta px-7 text-[1rem] font-semibold text-rose-muda transition-colors hover:bg-crimson-tua lg:mt-3.5 lg:rounded-[2px] lg:border-2 lg:border-teks-terang lg:bg-transparent lg:px-[28px] lg:text-teks-terang lg:hover:bg-rose/10"
       >
-        {berikutnya ? "Lihat detail" : "Buka arsip"}
+        {berikutnya ? "Lihat detail" : "Buka arsip"}&nbsp;
         <span aria-hidden="true">+</span>
       </Link>
     </article>

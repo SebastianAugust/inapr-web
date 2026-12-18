@@ -26,6 +26,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    { name: "beranda-hero", testMatch: /beranda-hero\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
     { name: "alur", testMatch: /alur\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
     { name: "aksesibilitas", testMatch: /aksesibilitas\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
     { name: "performa", testMatch: /performa\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },

@@ -90,22 +90,53 @@ export function PetaPuzzle({ sorotan = "semua", label = "Peta Indonesia", classN
 }
 
 /**
- * Siluet Indonesia polos untuk hero beranda (P3): satu warna gelap transparan, tanpa garis puzzle.
- * Dekoratif, jadi disembunyikan dari pembaca layar.
+ * Peta hero beranda (P3): keping rose bergradasi (terang di barat laut, lebih pekat ke tenggara), garis jigsaw
+ * tipis di atas daratan, dan bayangan jatuh ke kanan bawah. Dekoratif, jadi disembunyikan dari pembaca layar.
+ * Tidak bergantung pada animasi atau JavaScript untuk terlihat.
  */
-export function PetaSiluet({ className }: { className?: string }) {
+export function PetaHero({ className }: { className?: string }) {
+  const id = useId().replace(/:/g, "");
   return (
     <svg
-      viewBox={`0 0 ${PETA_LEBAR} ${PETA_TINGGI}`}
+      viewBox={`-4 -4 ${PETA_LEBAR + 24} ${PETA_TINGGI + 28}`}
       aria-hidden="true"
       focusable="false"
-      className={cn("block h-auto w-full", className)}
+      data-peta="hero"
+      className={cn("block h-auto w-full overflow-visible", className)}
     >
-      <g fill="#4a0f20" fillOpacity={0.55}>
+      <defs>
+        <linearGradient id={`${id}-warna`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={PETA_LEBAR} y2={PETA_TINGGI}>
+          <stop offset="0" stopColor="#ffeef2" />
+          <stop offset="0.45" stopColor="#f9d3dd" />
+          <stop offset="1" stopColor="#eeaabd" />
+        </linearGradient>
+        <filter id={`${id}-bayang`} x="-5%" y="-5%" width="115%" height="120%">
+          <feGaussianBlur stdDeviation="0.5" />
+        </filter>
+        <clipPath id={`${id}-darat`}>
+          {PULAU.map((p) => (
+            <path key={p.id} d={p.d} />
+          ))}
+        </clipPath>
+      </defs>
+      <g transform="translate(7 8)" fill="#4a0f20" fillOpacity={0.55} filter={`url(#${id}-bayang)`}>
         {PULAU.map((p) => (
           <path key={p.id} d={p.d} />
         ))}
       </g>
+      <g fill={`url(#${id}-warna)`}>
+        {PULAU.map((p) => (
+          <path key={p.id} d={p.d} data-pulau={p.id} />
+        ))}
+      </g>
+      <path
+        d={KISI}
+        clipPath={`url(#${id}-darat)`}
+        fill="none"
+        stroke="rgb(126 34 54 / 0.3)"
+        strokeWidth={0.9}
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }

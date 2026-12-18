@@ -1,0 +1,26 @@
+/*
+ * Animasi masuk hero beranda. Keadaan dasar elemen = terlihat penuh (tanpa opacity: 0 di gaya dasar).
+ * Keyframes dari transparan ke terlihat; `backwards` hanya menahan keadaan awal selama jeda animasi.
+ * Tanpa animasi (prefers-reduced-motion, animasi dimatikan, tanpa JS) elemen tetap terlihat.
+ */
+.masuk {
+  animation: masuk 700ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--tunda, 0ms);
+}
+
+@keyframes masuk {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .masuk {
+    animation: none;
+  }
+}

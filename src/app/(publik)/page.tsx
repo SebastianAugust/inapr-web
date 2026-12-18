@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PetaSiluet } from "@/components/peta";
 import { Memuat } from "@/components/publik";
+import { BagianHero } from "@/components/publik/hero";
 import {
   BagianAcara,
   BagianBeritaPublikasi,
@@ -69,15 +69,13 @@ export default function Beranda() {
   return (
     <div className="relative isolate bg-[image:var(--latar-beranda)] pb-16 lg:pb-[96px]">
       <Starfield className="-z-10" />
-      <h1 className="sr-only">INAPR, Indonesian Association for Pattern Recognition</h1>
-      <section aria-label="Sorotan" className="relative min-h-[520px] overflow-hidden sm:min-h-[760px] lg:min-h-[1250px]">
-        <div className="wadah relative z-10 pt-12 lg:pt-[120px]">
+      <BagianHero
+        kartu={
           <Suspense fallback={null}>
             <KartuHeroData />
           </Suspense>
-        </div>
-        <PetaSiluet className="pointer-events-none absolute bottom-6 left-[2%] w-[98.5%] lg:bottom-[50px]" />
-      </section>
+        }
+      />
       <Suspense fallback={<Memuat tinggi="h-[1200px]" className="wadah mt-12 bg-transparent" />}>
         <IsiBeranda />
       </Suspense>

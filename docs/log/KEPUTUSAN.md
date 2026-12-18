@@ -243,3 +243,10 @@ Format: tanggal, keputusan, alasan singkat.
 - **`SITE_URL`**: bila kosong saat build di Vercel, metadata memakai `VERCEL_PROJECT_PRODUCTION_URL` (bukan
   localhost); runtime tetap mewajibkan `SITE_URL`. Semua tautan email lewat `getSiteUrl()`. Cookie sudah `httpOnly`,
   `SameSite=Lax`, `Secure` di produksi (tidak diubah).
+
+## 2026-12-18 · Hero beranda (P3 baru, K1)
+- **Hero lengkap**: label mono, h1 3 baris 80px (baris 3 `font-normal`), paragraf, dua tombol, kartu acara kanan atas, peta di bawah (`src/components/publik/hero.tsx`). h1 terlihat menggantikan h1 `sr-only` lama; awalan `INAPR:` dibuat `sr-only` supaya nama organisasi tetap terbaca.
+- **Peta hero**: `PetaHero` (gradien rose barat laut ke tenggara, garis jigsaw, bayangan tegas) menggantikan `PetaSiluet` (siluet gelap polos, dihapus). Memakai data peta yang sama dengan `PetaPuzzle`; sel jigsaw (34 satuan) lebih rapat dari desain (sekitar 52), tidak diubah karena `npm run peta:buat` juga mengubah peta formulir.
+- **Animasi masuk aman**: keyframes `dari -> ke` di `hero.module.css`, `backwards` hanya menahan keadaan awal selama jeda. Tanpa `opacity: 0` di gaya dasar; `prefers-reduced-motion` mematikan animasi. Dijaga tes `e2e/beranda-hero.spec.ts`.
+- **Mobile (K1)**: urutan teks, peta, kartu acara; kartu berupa kartu rose muda dengan tombol gelap bulat. "Lihat direktori" disembunyikan di bawah 640px karena K1 hanya menampilkan satu tombol (direktori tetap ada di menu).
+- **Warna latar tidak diubah**: puncak gradien di P3 sekitar `#ac465b`, token sekarang `#923a4f`. Dengan `#ac465b`, `teks-terang-lembut` turun ke kontras 3,56 (di bawah AA 4,5), jadi dibiarkan sampai ada keputusan.
