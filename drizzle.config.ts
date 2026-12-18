@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig } from "drizzle-kit";
-import { getDatabaseSsl, tujuanDatabase } from "./src/lib/env";
+import { getDatabaseSsl, getDatabaseSslCa, tujuanDatabase } from "./src/lib/env";
 
 // drizzle-kit tidak membaca .env.local sendiri; Next melakukannya hanya untuk app.
 if (!process.env.DATABASE_URL && existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -25,7 +25,7 @@ export default defineConfig({
     user: decodeURIComponent(u.username),
     password: decodeURIComponent(u.password),
     database: decodeURIComponent(u.pathname.slice(1)),
-    ...(ssl ? { ssl: { rejectUnauthorized: true } } : {}),
+    ...(ssl ? { ssl: { rejectUnauthorized: true, ...(getDatabaseSslCa() ? { ca: getDatabaseSslCa() } : {}) } } : {}),
   },
   strict: true,
   verbose: true,

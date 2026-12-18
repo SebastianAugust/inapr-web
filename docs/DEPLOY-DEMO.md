@@ -32,6 +32,7 @@ tidak pernah dicetak). Daftar lengkap dengan penjelasan: `.env.example`.
 | `SESSION_SECRET` | ya | (acak, >= 32 karakter) | mengganti nilainya mengeluarkan semua sesi |
 | `DATABASE_URL` | ya | `mysql://inapr_app:<sandi>@db.contoh.cloud:4000/inapr_demo` | karakter khusus di sandi di-encode URL |
 | `DATABASE_SSL` | ya untuk DB online | `true` | TLS dengan verifikasi sertifikat (CA bawaan Node). `false` hanya untuk DB lokal |
+| `DATABASE_SSL_CA` | tidak | `-----BEGIN CERTIFICATE-----...` | CA penyedia (PEM) bila memakai CA sendiri yang tidak ada di daftar CA Node (mis. Aiven "Project CA"; tanpanya galat `self-signed certificate in certificate chain`). Verifikasi tetap penuh. Juga dibaca `db:migrate` dan `db:seed` |
 | `DB_POOL_MAX` | tidak | `3` | koneksi per instance (1-50, bawaan 3). Total koneksi kira-kira jumlah instance x nilai ini |
 | `CRON_SECRET` | ya | (acak, >= 16 karakter) | Vercel Cron mengirimnya otomatis sebagai Bearer |
 | `STORAGE_DRIVER` | ya | `blob` | di Vercel wajib `blob` (validasi menolak `lokal` saat `VERCEL=1`). Juga dibaca saat **build** (batas body server action) |

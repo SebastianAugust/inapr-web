@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getDatabaseSsl, getDbPoolMax, getSiteUrl, getStorageDriver, getUploadMaksMb, parseEnv, tujuanDatabase } from "./env";
+import { getDatabaseSsl, getDatabaseSslCa, getDbPoolMax, getSiteUrl, getStorageDriver, getUploadMaksMb, parseEnv, tujuanDatabase } from "./env";
 
 const base = {
   DATABASE_URL: "mysql://root:@127.0.0.1:3306/inapr",
@@ -53,6 +53,11 @@ describe("env deploy serverless", () => {
     expect(getDatabaseSsl({ DATABASE_SSL: "true" })).toBe(true);
     expect(getDatabaseSsl({ DATABASE_SSL: "false" })).toBe(false);
     expect(() => getDatabaseSsl({ DATABASE_SSL: "ya" })).toThrow(/DATABASE_SSL/);
+    expect(getDatabaseSslCa({})).toBeUndefined();
+    expect(getDatabaseSslCa({ DATABASE_SSL_CA: "-----BEGIN CERTIFICATE-----\\nABC\\n-----END CERTIFICATE-----" })).toBe(
+      "-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----",
+    );
+    expect(() => getDatabaseSslCa({ DATABASE_SSL_CA: "bukan-pem" })).toThrow(/DATABASE_SSL_CA/);
     expect(getDbPoolMax({})).toBe(3);
     expect(getDbPoolMax({ DB_POOL_MAX: "5" })).toBe(5);
     expect(() => getDbPoolMax({ DB_POOL_MAX: "0" })).toThrow(/DB_POOL_MAX/);

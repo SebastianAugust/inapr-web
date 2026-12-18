@@ -250,3 +250,9 @@ Format: tanggal, keputusan, alasan singkat.
 - **Animasi masuk aman**: keyframes `dari -> ke` di `hero.module.css`, `backwards` hanya menahan keadaan awal selama jeda. Tanpa `opacity: 0` di gaya dasar; `prefers-reduced-motion` mematikan animasi. Dijaga tes `e2e/beranda-hero.spec.ts`.
 - **Mobile (K1)**: urutan teks, peta, kartu acara; kartu berupa kartu rose muda dengan tombol gelap bulat. "Lihat direktori" disembunyikan di bawah 640px karena K1 hanya menampilkan satu tombol (direktori tetap ada di menu).
 - **Warna latar tidak diubah**: puncak gradien di P3 sekitar `#ac465b`, token sekarang `#923a4f`. Dengan `#ac465b`, `teks-terang-lembut` turun ke kontras 3,56 (di bawah AA 4,5), jadi dibiarkan sampai ada keputusan.
+
+## 2026-12-18 · Deploy demo: CA database online (DATABASE_SSL_CA)
+- **Masalah**: DB online Aiven memakai "Project CA" sendiri; `DATABASE_SSL=true` (CA bawaan Node) gagal dengan `self-signed certificate in certificate chain`.
+- **Keputusan**: tambah env opsional `DATABASE_SSL_CA` (PEM CA penyedia) yang dipakai pool (`src/db/index.ts`) dan `drizzle.config.ts`; validasi di `env-produksi.ts`. Verifikasi sertifikat tetap penuh (`rejectUnauthorized: true`); TIDAK memilih `rejectUnauthorized:false` karena membuka celah penyadapan.
+- **Catatan**: CA diambil dari rantai sertifikat server (pinning sekali), bukan dari konsol Aiven. Untuk produksi sungguhan, unduh CA dari konsol Aiven dan ganti nilainya. Tanpa dependency baru.
+

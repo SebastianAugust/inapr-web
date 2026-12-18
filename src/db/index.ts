@@ -1,6 +1,6 @@
 import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
 import { createPool, type Pool, type PoolOptions } from "mysql2";
-import { getDatabaseSsl, getDatabaseUrl, getDbPoolMax } from "@/lib/env";
+import { getDatabaseSsl, getDatabaseSslCa, getDatabaseUrl, getDbPoolMax } from "@/lib/env";
 import * as schema from "./schema";
 
 export type Db = MySql2Database<typeof schema>;
@@ -11,7 +11,7 @@ export type Db = MySql2Database<typeof schema>;
  * - Ukuran pool dari DB_POOL_MAX (bawaan 3): hosting serverless menjalankan banyak instance pendek, masing-masing
  *   dengan pool sendiri, jadi pool kecil supaya batas koneksi database online tidak habis.
  * - Koneksi menganggur dilepas setelah 60 detik (instance yang dibekukan tidak menahan koneksi lama).
- * - DATABASE_SSL=true: TLS dengan verifikasi sertifikat (CA bawaan Node), minimal TLS 1.2.
+ * - DATABASE_SSL=true: TLS dengan verifikasi sertifikat (CA bawaan Node, ditambah DATABASE_SSL_CA bila diisi), minimal TLS 1.2.
  */
 export function opsiPool(url: string, connectionLimit = getDbPoolMax()): PoolOptions {
   return {
@@ -23,7 +23,9 @@ export function opsiPool(url: string, connectionLimit = getDbPoolMax()): PoolOpt
     timezone: "Z",
     charset: "utf8mb4_unicode_ci",
     supportBigNumbers: true,
-    ...(getDatabaseSsl() ? { ssl: { rejectUnauthorized: true, minVersion: "TLSv1.2" } } : {}),
+    ...(getDatabaseSsl()
+      ? { ssl: { rejectUnauthorized: true, minVersion: "TLSv1.2", ...(getDatabaseSslCa() ? { ca: getDatabaseSslCa() } : {}) } }
+      : {}),
   };
 }
 

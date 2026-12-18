@@ -98,6 +98,22 @@ export function getDatabaseSsl(source: Record<string, string | undefined> = proc
   throw new Error('DATABASE_SSL harus "true" atau "false".');
 }
 
+/**
+ * DATABASE_SSL_CA (opsional): sertifikat CA penyedia database dalam format PEM, untuk penyedia yang memakai CA sendiri
+ * (mis. Aiven "Project CA") yang tidak ada di daftar CA bawaan Node. Verifikasi sertifikat tetap penuh; ini hanya
+ * menambah CA yang dipercaya. Tanda "\n" harfiah diubah jadi baris baru (env satu baris). Hanya berlaku bila
+ * DATABASE_SSL=true. Undefined bila kosong; nilainya tidak pernah dicetak.
+ */
+export function getDatabaseSslCa(source: Record<string, string | undefined> = process.env): string | undefined {
+  const v = source.DATABASE_SSL_CA?.trim();
+  if (!v) return undefined;
+  const pem = v.replace(/\\n/g, "\n");
+  if (!/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(pem)) {
+    throw new Error("DATABASE_SSL_CA harus berisi sertifikat PEM (-----BEGIN CERTIFICATE-----).");
+  }
+  return pem;
+}
+
 /** Ukuran pool koneksi per instance (DB_POOL_MAX), bawaan 3: kecil karena hosting serverless menjalankan banyak instance. */
 export const DB_POOL_MAX_BAWAAN = 3;
 export function getDbPoolMax(source: Record<string, string | undefined> = process.env): number {

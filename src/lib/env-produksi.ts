@@ -1,7 +1,7 @@
 // Pemeriksaan environment wajib saat aplikasi BERJALAN di produksi (dipanggil sekali dari src/instrumentation.ts
 // sebelum server menerima permintaan). Pesan hanya menyebut NAMA variabel dan alasannya, tidak pernah nilainya.
 // Tidak dijalankan saat `next build`, jadi build tetap lulus tanpa variabel database.
-import { getDatabaseSsl, getDbPoolMax, getUploadMaksMb } from "./env";
+import { getDatabaseSsl, getDatabaseSslCa, getDbPoolMax, getUploadMaksMb } from "./env";
 
 type Sumber = Record<string, string | undefined>;
 
@@ -43,6 +43,7 @@ export function masalahEnvProduksi(s: Sumber): string[] {
   else if (!/^mysql:\/\/[^/]+\/[^/?#]+/.test(db)) m.push("DATABASE_URL: harus berbentuk mysql://user:sandi@host:port/nama_db.");
   for (const [nama, cek] of [
     ["DATABASE_SSL", () => getDatabaseSsl(s)],
+    ["DATABASE_SSL_CA", () => getDatabaseSslCa(s)],
     ["DB_POOL_MAX", () => getDbPoolMax(s)],
     ["UPLOAD_MAKS_MB", () => getUploadMaksMb(s)],
   ] as const) {
