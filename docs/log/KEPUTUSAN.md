@@ -185,3 +185,61 @@ Format: tanggal, keputusan, alasan singkat.
 - **Email perpanjangan diterima/ditolak**: tanpa board, gaya M1/M2. Diterima melampirkan kartu baru (memenuhi janji H4 "kartu barumu dikirim ke email"); ditolak menyebut alasan. Gagal kirim ditampilkan di B9 (`&email=gagal`).
 - **H2**: label status mengikuti spek (Aktif / Segera berakhir / Kedaluwarsa). Tombol Perpanjang hanya untuk segera berakhir/kedaluwarsa tanpa pembayaran perpanjang yang menunggu (aturan sama dicek di aksi server dengan baris anggota dikunci FOR UPDATE). Email hanya-baca (identitas masuk). Baris sertifikat: "Unduh PDF" bila terbit; "Kehadiran belum tercatat" bila tidak hadir; "Tanpa sertifikat" bila kegiatan tanpa sertifikat; selain itu "Klaim sertifikat" ke /sertifikat/klaim. Foto kartu disajikan `/akun/foto` (hanya milik sendiri, magic bytes dicek).
 - **H4**: aturan unggah sama dengan N2 lewat `bacaBerkasForm` bersama (ukuran dulu, lalu jenis dari magic bytes); batas 10 kiriman per anggota per jam. Setelah kirim, halaman dirender ulang dan menampilkan kartu "Bukti pembayaran kami terima" (keadaan "Sedang diperiksa").
+
+## 2026-12-18 · QA mobile, aksesibilitas, e2e, deploy demo (tugas 11: K1, K2)
+
+- **Dependensi dev baru**: `@playwright/test` (uji end-to-end) dan `@axe-core/playwright` (pemeriksaan WCAG otomatis). Peramban: Chrome terpasang (`channel: "chrome"`) karena Chromium bawaan Playwright tidak terunduh; `PW_CHANNEL=` untuk memakai Chromium bawaan.
+- **Database uji e2e terpisah** bernama wajib `*_e2e` (dari `E2E_DATABASE_URL` atau turunan `DATABASE_URL_TEST`), dihapus dan dibuat ulang setiap jalan oleh `e2e/server.mjs` (migrasi + seed + `next start` di port 3200, admin dan rahasia acak per jalan). Server produksi dipakai (bukan dev) supaya cepat dan sama dengan demo. Butuh `GRANT ALL ON inapr_web_e2e.*` untuk user aplikasi.
+- **Target sentuh**: utilitas `sentuh` memperbesar area klik ke 44x44 dengan `::after` tak terlihat (tata letak board tidak berubah); area itu dilukis di bawah isi (`isolation: isolate`, `z-index: -1`) setelah e2e menemukan `::after` menutupi tautan "Kebijakan privasi" di label persetujuan. Tautan footer mobile dibuat baris 44px (`min-h-11`, di desktop kembali rapat).
+- **Tabel**: wadah `gulir-x` + `role="region"`, `aria-label`, `tabIndex=0` (axe `scrollable-region-focusable`); halaman tidak meluap, tabel yang digulir.
+- **Label tautan kelola admin**: `aria-label` diganti teks `sr-only` di depan judul supaya nama aksesibel memuat teks yang terlihat (axe `label-content-name-mismatch`, WCAG 2.5.3).
+- **K2 `/akun` mobile**: urutan Status -> Kartu -> Sertifikat -> Profil; dibuat dengan tumpukan keping khusus mobile (`lg:hidden`) dan desktop terpisah karena urutan dan sambungan keping berbeda. Prop baru `lubangDariLg` / `kelas` di PuzzleStack: keping berlubang hanya dari lg ke atas.
+- **K2 detail kegiatan**: fakta jadi baris label-nilai di mobile; bilah lengket bawah "Pendaftaran dibuka / Daftar" hanya saat pendaftaran dibuka dan hanya di bawah lg.
+- **Galat dan memuat**: `error.tsx` publik (di dalam PublikShell), root, admin, dan `global-error.tsx` (html sendiri) dengan pesan ramah, kode digest, "Coba lagi" (prop `retry` Next 16). Fallback Suspense panel admin `MemuatAdmin` (sebelumnya kosong). `Memuat` diberi `aria-busy`. Keadaan kosong ditambah di berita lainnya dan publikasi beranda.
+- **Performa**: tidak ada perubahan kode yang diperlukan; dikunci dengan `e2e/performa.spec.ts` (JS terkompresi halaman publik <= 260 KB, saat ini 191-221 KB; gambar konten lewat `/_next/image`; font `swap`; skrip head async).
+- **Panduan deploy generik** (`docs/DEPLOY-DEMO.md`) karena hosting belum dipilih; satu proses saja (pembatas laju di memori), `UPLOAD_DIR` absolut di luar folder deploy, batas body proxy >= 12 MB. README bagian teknis ditulis ulang; bagian tim/roadmap dibiarkan.
+
+## 2026-12-18 · Deploy demo Vercel (tugas 12)
+
+- **Dependensi baru**: `@vercel/blob` (3.x), SDK resmi Vercel Blob untuk driver penyimpanan `blob`. Tidak ada
+  alternatif bawaan di Vercel untuk berkas permanen.
+- **Abstraksi penyimpanan** `src/lib/storage/` (`simpan`, `baca`, `bacaAliran`, `hapus`, `ukuran`), driver dipilih
+  `STORAGE_DRIVER` (`lokal` bawaan untuk pengembangan dan e2e, `blob` untuk Vercel), satu instance per proses di
+  `globalThis`. Kunci divalidasi pola tetap (`foto|bukti|ttd|publik/...`/32 hex + jpg/png/pdf) di semua driver, jadi
+  tidak ada path traversal. `berkas-privat.ts`/`berkas-publik.ts` menjadi pembungkus; galat penyimpanan dicatat dan
+  pengguna melihat pesan ramah.
+- **Blob private + dialirkan server**: store dibuat **private**, `put` tanpa akhiran acak dan tanpa menimpa. Route
+  `/admin/berkas/...` (cek admin), `/akun/foto` (pemilik), dan `/media/publik/...` mengambil berkas dari storage di
+  server lalu mengalirkannya; URL blob tidak pernah dikirim ke klien. **URL blob tidak bisa ditebak tetapi bukan
+  rahasia**: keamanan berkas bergantung pada store private + `BLOB_READ_WRITE_TOKEN` yang hanya ada di server, bukan
+  pada kerahasiaan URL.
+- **`/media` dipersempit**: hanya kunci buatan server (`publik/<jenis>/<32 hex>.<ext>`), bukan path bebas di bawah
+  `publik/`. Berkas publik yang ditaruh manual di folder tidak lagi tersaji.
+- **Batas unggah serverless**: dengan `blob`, batas keras per berkas = `UPLOAD_MAKS_MB` (bawaan 4, tidak bisa lebih
+  dari 4 karena body Vercel 4,5 MB dikurangi cadangan formulir 200 KB). Pendaftaran (foto + bukti dalam satu kiriman)
+  juga dibatasi total 4,3 MB di browser dan server. Pengaturan admin "Batas ukuran berkas" ditolak bila melebihi batas
+  keras. `bodySizeLimit` server action 4,5 MB saat build dengan `STORAGE_DRIVER=blob`, 11 MB selain itu. Teks bantuan
+  dan pesan mengambil angka dari konstanta. **PDF di atas batas ditolak** (tidak bisa dikompres di browser).
+- **Database serverless**: `DB_POOL_MAX` (bawaan 3; tes tetap 10/25), `maxIdle`, `idleTimeout` 60 detik, keep-alive;
+  `DATABASE_SSL=true` = TLS dengan verifikasi sertifikat (CA bawaan Node, TLS 1.2+). Pool tetap satu per instance di
+  `globalThis` (aman terhadap hot reload). Migrasi tidak pernah dijalankan saat build.
+- **Penjaga seed**: `db:seed` dan `db:migrate` mencetak `host:port/db` (tanpa kredensial); `db:seed` menolak host
+  selain localhost/127.0.0.1/::1 kecuali `ALLOW_REMOTE_SEED=ya`. Penjaga `*_e2e` di `e2e/server.mjs` dan `*_test` di
+  tes MySQL tidak berubah.
+- **Pembatas laju di database**: tabel `batas_laju` (satu baris per percobaan yang diizinkan, kunci = SHA-256
+  `nama:kunci` sehingga email/IP tidak tersimpan mentah, indeks `(kunci, waktu)` dan `kedaluwarsa`). Jendela geser;
+  hitung lalu sisip tidak atomik (boleh lolos satu-dua saat tepat bersamaan; cukup untuk pembatas laju). Pembersihan:
+  5% panggilan menghapus maksimal 500 baris kedaluwarsa, tanpa job terpisah. Gagal-terbuka bila database galat (jalur
+  yang dilindungi toh butuh database). API `pembatas(...).coba()` kini async; kelas memori lama dihapus.
+- **Cron**: `/api/cron/pengingat` menerima GET (Vercel Cron) dan POST dengan pemeriksaan sama (Bearer, perbandingan
+  waktu-konstan lewat SHA-256), `WWW-Authenticate: Bearer` pada 401, `maxDuration` 60. `vercel.json` satu cron
+  `0 1 * * *` (08.00 WIB; paket gratis hanya harian dan bisa meleset dalam jam itu).
+- **PDF**: font sudah ikut bundel lewat `outputFileTracingIncludes` (diperiksa di `.nft.json`); `maxDuration = 30`
+  pada 4 route PDF dan pada halaman yang server action-nya membuat PDF (batas waktu action mengikuti halaman).
+- **Validasi env produksi**: `src/lib/env-produksi.ts` dipanggil dari `src/instrumentation.ts` (`register`, runtime
+  nodejs, `NODE_ENV=production`, dilewati saat `NEXT_PHASE=phase-production-build`). Pesan hanya nama variabel +
+  alasan. Syarat tambahan bila `VERCEL=1`: `STORAGE_DRIVER=blob`, `SITE_URL` bukan localhost. Server Node biasa
+  (termasuk e2e) boleh `lokal`, `console`, dan `http://localhost`.
+- **`SITE_URL`**: bila kosong saat build di Vercel, metadata memakai `VERCEL_PROJECT_PRODUCTION_URL` (bukan
+  localhost); runtime tetap mewajibkan `SITE_URL`. Semua tautan email lewat `getSiteUrl()`. Cookie sudah `httpOnly`,
+  `SameSite=Lax`, `Secure` di produksi (tidak diubah).

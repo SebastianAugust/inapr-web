@@ -12,6 +12,13 @@ import { formatRupiah, formatTanggalKalender } from "@/lib/publik/format";
 import { satu, type SearchParams } from "@/lib/publik/parameter";
 import { PanelAdmin } from "../../panel";
 import { FormKeputusanBayar } from "./form-keputusan-bayar";
+import { MemuatAdmin } from "@/components/admin/memuat";
+
+/**
+ * Server action di halaman ini membuat PDF (kartu, surat sambutan, atau sertifikat) dan mengirim email berlampiran;
+ * di hosting serverless batas waktu action mengikuti halaman.
+ */
+export const maxDuration = 30;
 
 export const metadata: Metadata = { title: "Periksa pembayaran", robots: { index: false, follow: false } };
 
@@ -116,7 +123,7 @@ async function Isi({ params, searchParams }: { params: Promise<{ id: string }>; 
 /** Periksa satu pembayaran (B9 "Lihat bukti"). */
 export default function HalamanPeriksaPembayaran({ params, searchParams }: PageProps<"/admin/invoice/[id]">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin aktif="invoice" isi={() => <Isi params={params} searchParams={searchParams} />} />
     </Suspense>
   );

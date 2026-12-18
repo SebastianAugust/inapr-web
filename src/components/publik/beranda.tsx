@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import type { AnggotaPublik, BeritaRingkas, KegiatanRingkas, PublikasiRingkas } from "@/lib/publik/data";
 import { bagianTanggal, formatJam, formatRupiah } from "@/lib/publik/format";
 import { LABEL_JENIS_KEGIATAN } from "@/lib/publik/kegiatan";
-import { BIDANG_KAJIAN, LANGKAH_DAFTAR, TENTANG_RINGKAS } from "@/lib/publik/konten";
+import { BIDANG_KAJIAN, langkahDaftar, TENTANG_RINGKAS } from "@/lib/publik/konten";
 import { LABEL_JENIS_PUBLIKASI, LABEL_KATEGORI_BERITA } from "@/lib/publik/label";
 import { tempatPublik } from "@/lib/publik/tautan";
 import { Meta, TautanPanah } from "./index";
@@ -289,7 +289,7 @@ function TabelAnggota({ anggota, className }: { anggota: AnggotaPublik[]; classN
 // Keanggotaan
 // ---------------------------------------------------------------------------------------------------------------
 
-export function BagianKeanggotaan({ nomor, biaya }: { nomor: string; biaya: number }) {
+export function BagianKeanggotaan({ nomor, biaya, batasUnggahByte }: { nomor: string; biaya: number; batasUnggahByte: number }) {
   return (
     <section aria-labelledby="judul-keanggotaan" className="wadah mt-20 lg:mt-[110px]">
       <div className="grid gap-10 bg-rose px-6 py-10 text-tinta sm:px-10 lg:grid-cols-2 lg:gap-16 lg:px-14 lg:py-[60px]">
@@ -307,7 +307,7 @@ export function BagianKeanggotaan({ nomor, biaya }: { nomor: string; biaya: numb
           </Link>
         </div>
         <ol className="self-start border-t border-tinta/20">
-          {LANGKAH_DAFTAR.map((l, i) => (
+          {langkahDaftar(batasUnggahByte).map((l, i) => (
             <li key={l.judul} className="grid grid-cols-[44px_1fr] border-b border-tinta/20 py-5">
               <span className="text-[1rem] text-teks-sekunder">{i + 1}</span>
               <span>
@@ -376,6 +376,7 @@ export function BagianBeritaPublikasi({
       </div>
       <div className="text-teks-terang">
         <h2 className="eyebrow border-b border-rose/25 pb-4">Publikasi terbaru</h2>
+        {publikasi.length === 0 && <p className="border-b border-rose/25 py-4 text-teks-terang-lembut">Belum ada publikasi.</p>}
         <ul>
           {publikasi.map((p, i) => (
             <li key={`${p.judul}-${i}`} className="border-b border-rose/25 py-4">

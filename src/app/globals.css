@@ -149,12 +149,16 @@
  * Target sentuh minimal 44x44 tanpa mengubah tata letak desain: area klik diperluas oleh pseudo-elemen tak terlihat
  * di tengah elemen. Untuk tautan teks dan tombol kecil yang ukurannya ditentukan board (footer, breadcrumb, tautan
  * panah, tautan tabel). Jangan dipakai pada elemen yang sudah absolute/fixed.
+ * Area itu dilukis DI BAWAH isi elemen (isolation + z-index -1) supaya tidak menutupi tautan di dalamnya, mis.
+ * "Kebijakan privasi" di label kotak centang.
  */
 @utility sentuh {
   position: relative;
+  isolation: isolate;
   &::after {
     content: "";
     position: absolute;
+    z-index: -1;
     left: 50%;
     top: 50%;
     width: max(100%, 44px);

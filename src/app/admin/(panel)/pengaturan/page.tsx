@@ -6,10 +6,12 @@ import { getDb } from "@/db";
 import { bacaSemuaPengaturan } from "@/lib/admin/pengaturan";
 import { batasUnggahSaatIni } from "@/lib/admin/unggah-admin";
 import { pathPrivatValid } from "@/lib/berkas-privat";
+import { batasKerasUnggah } from "@/lib/storage/batas";
 import { tanggalJakarta } from "@/lib/domain/tanggal";
 import { KepalaAdmin, PanelAdmin } from "../panel";
 import { simpanPengaturanAksi } from "./actions";
 import { FormBiaya, FormMasaBerlaku, FormPenandatangan, FormUnggahan } from "./form-pengaturan";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Pengaturan", robots: { index: false, follow: false } };
 
@@ -89,7 +91,7 @@ async function Isi() {
           </dl>
         </Kartu>
         <Kartu id="judul-unggahan" judul="Batas unggahan">
-          <FormUnggahan aksi={simpanPengaturanAksi} awal={p.batas_upload_mb} />
+          <FormUnggahan aksi={simpanPengaturanAksi} awal={p.batas_upload_mb} maksMb={Math.floor(batasKerasUnggah() / 1024 / 1024)} />
         </Kartu>
       </div>
     </div>
@@ -99,7 +101,7 @@ async function Isi() {
 /** Pengaturan (B4): hanya superadmin (dicek di server lewat PanelAdmin dan di setiap aksi). */
 export default function HalamanPengaturan() {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="pengaturan"
         perlu="superadmin"

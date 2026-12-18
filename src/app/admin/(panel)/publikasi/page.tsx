@@ -21,6 +21,7 @@ import { formatUkuran } from "@/lib/unggah";
 import { KepalaAdmin, PanelAdmin } from "../panel";
 import { hapusPublikasiAksi, simpanPublikasiAksi } from "./actions";
 import { FormPublikasi, type NilaiPublikasi } from "./form-publikasi";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Publikasi", robots: { index: false, follow: false } };
 
@@ -124,7 +125,7 @@ async function Isi({ searchParams }: { searchParams: Promise<SearchParams> }) {
 /** Kelola publikasi (B8): daftar berfilter jenis di kiri, formulir tambah/ubah di kanan (`?ubah=id`). */
 export default function HalamanPublikasi({ searchParams }: PageProps<"/admin/publikasi">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="publikasi"
         isi={() => (

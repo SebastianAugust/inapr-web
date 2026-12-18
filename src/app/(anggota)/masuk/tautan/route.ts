@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token");
   if (!tokenSahFormat(token)) return gagal;
   try {
-    if (!pembatas("masuk-tautan-ip", 30, 15 * 60_000).coba(hashIp(await ipKlien(), "masuk-tautan"))) return gagal;
+    if (!(await pembatas("masuk-tautan-ip", 30, 15 * 60_000).coba(hashIp(await ipKlien(), "masuk-tautan")))) return gagal;
     const anggotaId = await pakaiTautan(token);
     if (!anggotaId) return gagal;
     await mulaiSesi("anggota", anggotaId);

@@ -8,6 +8,7 @@ import { galatPerField } from "@/lib/admin/konten-aturan";
 import { simpanPengaturan, simpanTandaTangan } from "@/lib/admin/pengaturan";
 import { FIELD_KARTU, KARTU_PENGATURAN, type KartuPengaturan } from "@/lib/admin/pengaturan-aturan";
 import { bacaUnggahan, batasUnggahSaatIni } from "@/lib/admin/unggah-admin";
+import { batasKerasUnggah } from "@/lib/storage/batas";
 import { wajibSuperadmin } from "@/lib/auth/penjaga";
 
 /**
@@ -22,6 +23,12 @@ export async function simpanPengaturanAksi(_sebelum: HasilForm | null, fd: FormD
   const masukan = Object.fromEntries(FIELD_KARTU[k].map((f) => [f, teksForm(fd, f)]));
   const r = KARTU_PENGATURAN[k].safeParse(masukan);
   if (!r.success) return { status: "galat", pesan: PESAN_PERIKSA, galat: galatPerField(r.error) };
+  // Batas keras server bergantung pada penyimpanan (lokal 5 MB, Vercel Blob 4 MB), jadi diperiksa di sini juga.
+  const maksMb = Math.floor(batasKerasUnggah() / 1024 / 1024);
+  if (k === "unggahan" && "batas_upload_mb" in r.data && Number(r.data.batas_upload_mb) > maksMb) {
+    const pesan = `Batas ukuran berkas maksimal ${maksMb} MB di server ini.`;
+    return { status: "galat", pesan: PESAN_PERIKSA, galat: { batas_upload_mb: pesan } };
+  }
 
   const db = getDb();
   try {

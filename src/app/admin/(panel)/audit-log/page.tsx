@@ -29,6 +29,7 @@ import {
   type SearchParams,
 } from "@/lib/publik/parameter";
 import { KepalaAdmin, PanelAdmin } from "../panel";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = {
   title: "Audit log",
@@ -234,7 +235,7 @@ export default function HalamanAuditLog({
   searchParams,
 }: PageProps<"/admin/audit-log">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="audit-log"
         isi={() => (

@@ -17,6 +17,7 @@ import { daftarAnggota, type BarisAnggota } from "@/lib/admin/data";
 import { formatTanggalKalender } from "@/lib/publik/format";
 import { hrefDenganKueri, nomorHalaman, satu, type SearchParams } from "@/lib/publik/parameter";
 import { KepalaAdmin, PanelAdmin } from "../panel";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Anggota", robots: { index: false, follow: false } };
 
@@ -144,7 +145,7 @@ async function TombolKepala({ searchParams }: { searchParams: Promise<SearchPara
 /** Daftar anggota (B5). */
 export default function HalamanAnggota({ searchParams }: PageProps<"/admin/anggota">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="anggota"
         isi={() => (

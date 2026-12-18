@@ -112,8 +112,9 @@ function KartuAnggota({ r }: { r: RingkasanAkun }) {
 function AksiWebinar({ w }: { w: BarisWebinar }) {
   if (w.kodeSertifikat) {
     return (
-      <a href={`/akun/sertifikat/${w.kodeSertifikat}`} download className={kelasTombol({ ukuran: "kecil" })} aria-label={`Unduh sertifikat ${w.judul} (PDF)`}>
-        Unduh PDF
+      // Nama aksesibel diawali teks yang terlihat (WCAG 2.5.3), lalu judul webinar untuk pembaca layar.
+      <a href={`/akun/sertifikat/${w.kodeSertifikat}`} download className={kelasTombol({ ukuran: "kecil" })}>
+        Unduh PDF<span className="sr-only"> sertifikat {w.judul}</span>
       </a>
     );
   }

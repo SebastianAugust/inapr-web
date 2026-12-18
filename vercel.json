@@ -12,5 +12,11 @@
       "source": "/(.*)",
       "destination": { "service": "app" }
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/pengingat",
+      "schedule": "0 1 * * *"
+    }
   ]
 }

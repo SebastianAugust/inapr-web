@@ -12,6 +12,7 @@ import { z } from "zod";
 import { PENGATURAN_AWAL } from "@/lib/pengaturan";
 import { hashSandi } from "@/lib/sandi";
 import { isiDataContoh } from "./contoh";
+import { getDatabaseSsl, getDatabaseUrl, tujuanDatabase } from "@/lib/env";
 import { closeDb, getDb, type Db } from "./index";
 import { pengaturan, penggunaAdmin } from "./schema";
 import { jalankanTransaksi } from "./transaksi";
@@ -48,8 +49,23 @@ async function isiAdminAwal(db: Db): Promise<void> {
   console.log(`- Admin awal: ${data.email} dibuat sebagai superadmin.`);
 }
 
+/**
+ * Cetak database tujuan (tanpa kredensial) dan tolak host non-lokal kecuali ALLOW_REMOTE_SEED=ya, supaya seed tidak
+ * pernah tidak sengaja dijalankan ke database online (mis. DATABASE_URL produksi tertinggal di terminal).
+ */
+function pastikanTujuan(): void {
+  const tujuan = tujuanDatabase(getDatabaseUrl());
+  console.log(`Database tujuan: ${tujuan.teks}${getDatabaseSsl() ? " (SSL)" : ""}`);
+  if (!tujuan.lokal && process.env.ALLOW_REMOTE_SEED?.trim() !== "ya") {
+    throw new Error(
+      `Seed ditolak: ${tujuan.host} bukan host lokal. Bila memang ingin mengisi database online ini, jalankan ulang dengan ALLOW_REMOTE_SEED=ya.`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const tanpaContoh = process.argv.includes("--tanpa-contoh") || process.env.NODE_ENV === "production";
+  pastikanTujuan();
   const db = getDb();
   console.log("Seed database INAPR");
   await isiPengaturan(db);

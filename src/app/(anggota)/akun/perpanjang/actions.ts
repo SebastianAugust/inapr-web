@@ -21,7 +21,7 @@ const JENDELA_MS = 60 * 60 * 1000;
  */
 export async function kirimBuktiPerpanjangan(_sebelum: HasilPerpanjang, fd: FormData): Promise<HasilPerpanjang> {
   const a = await wajibAnggota();
-  if (!pembatas("perpanjang", BATAS, JENDELA_MS).coba(`anggota:${a.id}`)) {
+  if (!(await pembatas("perpanjang", BATAS, JENDELA_MS).coba(`anggota:${a.id}`))) {
     return { status: "galat", pesan: "Terlalu banyak percobaan. Coba lagi sekitar satu jam lagi." };
   }
   let batasByte: number;

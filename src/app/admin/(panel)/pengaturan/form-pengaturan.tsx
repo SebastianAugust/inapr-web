@@ -144,7 +144,7 @@ export function FormPenandatangan({ aksi, awal, ttdUrl, batasByte }: { aksi: Aks
 }
 
 /** Batas ukuran berkas unggahan (prompt tugas; tidak ada di board). Tidak bisa melebihi batas keras server. */
-export function FormUnggahan({ aksi, awal }: { aksi: Aksi; awal: string }) {
+export function FormUnggahan({ aksi, awal, maksMb }: { aksi: Aksi; awal: string; maksMb: number }) {
   return (
     <FormKartu aksi={aksi} kartu="unggahan">
       {(g, sedang) => (
@@ -157,7 +157,7 @@ export function FormUnggahan({ aksi, awal }: { aksi: Aksi; awal: string }) {
             required
             autoComplete="off"
             galat={g?.batas_upload_mb}
-            petunjuk={`Untuk foto, bukti pembayaran, gambar, dan PDF. Maksimal ${RENTANG.batasUploadMb.maks} MB.`}
+            petunjuk={`Untuk foto, bukti pembayaran, gambar, dan PDF. Maksimal ${Math.min(maksMb, RENTANG.batasUploadMb.maks)} MB.`}
           />
           <TombolSimpan sedang={sedang} />
         </>

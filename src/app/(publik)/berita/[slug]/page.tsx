@@ -94,13 +94,17 @@ async function Artikel({ params }: { params: PageProps<"/berita/[slug]">["params
           <h2 id="judul-lainnya" className="eyebrow pt-1 text-teks-terang">
             Berita lainnya
           </h2>
-          <ul className="mt-3 flex flex-col gap-6">
-            {lain.map((x) => (
-              <li key={x.slug}>
-                <KartuBerita b={x} sudut="kanan-atas" warna={1} ringkasan={false} />
-              </li>
-            ))}
-          </ul>
+          {lain.length === 0 ? (
+            <p className="mt-3 text-[1rem] text-teks-terang-lembut">Belum ada berita lain.</p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-6">
+              {lain.map((x) => (
+                <li key={x.slug}>
+                  <KartuBerita b={x} sudut="kanan-atas" warna={1} ringkasan={false} />
+                </li>
+              ))}
+            </ul>
+          )}
           <TautanPanah href="/berita" arah="kiri" className="mt-6 text-[1.0625rem] text-teks-terang">
             Kembali ke semua berita
           </TautanPanah>

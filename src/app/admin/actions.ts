@@ -53,7 +53,7 @@ export async function masukAdmin(fd: FormData): Promise<HasilMasukAdmin> {
   const ke = tujuanAman(fd.get("ke"), "/admin", "/admin");
 
   try {
-    if (!pembatas("admin-masuk-ip", 20, 15 * MENIT).coba(hashIp(await ipKlien(), "admin-masuk"))) {
+    if (!(await pembatas("admin-masuk-ip", 20, 15 * MENIT).coba(hashIp(await ipKlien(), "admin-masuk")))) {
       return { status: "galat", pesan: "Terlalu banyak percobaan masuk dari jaringanmu. Coba lagi sekitar 15 menit lagi." };
     }
     const h = await cobaMasukAdmin(data.data.email, data.data.sandi);
@@ -93,7 +93,7 @@ export async function mintaResetSandi(fd: FormData): Promise<HasilMintaReset> {
   }
   try {
     const ip = hashIp(await ipKlien(), "admin-reset");
-    if (!pembatas("admin-reset-ip", 5, 15 * MENIT).coba(ip) || !pembatas("admin-reset-email", 3, 15 * MENIT).coba(hashIp(email.data, "admin-reset-email"))) {
+    if (!(await pembatas("admin-reset-ip", 5, 15 * MENIT).coba(ip)) || !(await pembatas("admin-reset-email", 3, 15 * MENIT).coba(hashIp(email.data, "admin-reset-email")))) {
       return { status: "galat", pesan: "Terlalu banyak permintaan. Tunggu sekitar 15 menit, lalu coba lagi." };
     }
     const r = await buatTokenReset(email.data);
@@ -125,7 +125,7 @@ export async function simpanSandiBaru(fd: FormData): Promise<HasilSandiBaru> {
     return { status: "galat", pesan: "Periksa lagi isian yang ditandai.", galat };
   }
   try {
-    if (!pembatas("admin-sandi-ip", 10, 15 * MENIT).coba(hashIp(await ipKlien(), "admin-sandi"))) {
+    if (!(await pembatas("admin-sandi-ip", 10, 15 * MENIT).coba(hashIp(await ipKlien(), "admin-sandi")))) {
       return { status: "galat", pesan: "Terlalu banyak percobaan. Tunggu sekitar 15 menit, lalu coba lagi." };
     }
     const id = await gantiSandiDenganToken(token, data.data.sandi);

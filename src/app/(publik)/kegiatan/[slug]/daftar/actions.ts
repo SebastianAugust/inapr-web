@@ -37,7 +37,7 @@ export async function daftarWebinarAksi(slug: string, _sebelum: HasilDaftarWebin
   const data = hasil.data;
 
   const ip = hashIp(await ipKlien(), "daftar-webinar");
-  if (!pembatas("daftar-webinar", 20, 60 * 60_000).coba(ip)) {
+  if (!(await pembatas("daftar-webinar", 20, 60 * 60_000).coba(ip))) {
     return { status: "galat", pesan: "Terlalu banyak pendaftaran dari jaringanmu. Coba lagi sekitar satu jam lagi.", nilai };
   }
 
@@ -51,7 +51,7 @@ export async function daftarWebinarAksi(slug: string, _sebelum: HasilDaftarWebin
   }
 
   // Konfirmasi dikirim ulang untuk pendaftaran lama, dibatasi supaya formulir tidak dipakai membanjiri email orang lain.
-  const kirim = r.status === "baru" || pembatas("daftar-webinar-ulang", 2, 60 * 60_000).coba(`${r.kegiatan.id}:${data.email}`);
+  const kirim = r.status === "baru" || (await pembatas("daftar-webinar-ulang", 2, 60 * 60_000).coba(`${r.kegiatan.id}:${data.email}`));
   if (kirim) {
     const situs = getSiteUrl();
     const isi = emailKonfirmasiWebinar({

@@ -10,6 +10,7 @@
 // - Uang dalam rupiah bulat (int unsigned).
 // - Token rahasia (kode masuk, tautan masuk, sesi, reset sandi) hanya disimpan sebagai hash SHA-256 (hex).
 import {
+  bigint,
   boolean,
   char,
   date,
@@ -394,6 +395,22 @@ export const percobaanMasuk = mysqlTable(
     diperbaruiPada: diperbaruiPada(),
   },
   (t) => [index("percobaan_masuk_diperbarui_idx").on(t.diperbaruiPada)],
+);
+
+/**
+ * Pembatas laju bersama (src/lib/batas-laju.ts): satu baris per percobaan yang DIIZINKAN, jendela geser per kunci.
+ * Disimpan di database karena hosting serverless menjalankan banyak instance tanpa memori bersama. `kunci` = SHA-256
+ * dari "nama:kunci" (email/IP tidak pernah tersimpan mentah). Baris lewat `kedaluwarsa` dibersihkan di jalur yang sama.
+ */
+export const batasLaju = mysqlTable(
+  "batas_laju",
+  {
+    id: bigint("id", { mode: "number", unsigned: true }).autoincrement().primaryKey(),
+    kunci: hash64("kunci").notNull(),
+    waktu: datetime("waktu", { mode: "date", fsp: 3 }).notNull(),
+    kedaluwarsa: datetime("kedaluwarsa", { mode: "date" }).notNull(),
+  },
+  (t) => [index("batas_laju_kunci_waktu_idx").on(t.kunci, t.waktu), index("batas_laju_kedaluwarsa_idx").on(t.kedaluwarsa)],
 );
 
 export const logAudit = mysqlTable(

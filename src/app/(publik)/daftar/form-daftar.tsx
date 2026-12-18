@@ -25,7 +25,7 @@ import {
   skemaPersetujuan,
   skemaProfil,
   type FieldPendaftaran,
-  type GalatPendaftaran,
+  type GalatPendaftaran, periksaTotalKiriman,
 } from "@/lib/pendaftaran/skema";
 import { formatRupiah } from "@/lib/publik/format";
 import { formatUkuran } from "@/lib/unggah";
@@ -35,6 +35,8 @@ export type PengaturanFormDaftar = {
   biaya: number;
   lamaBerlakuBulan: number;
   batasUnggahByte: number;
+  /** Batas total foto + bukti dalam satu kiriman (hosting serverless), null bila tidak dibatasi. */
+  batasTotalByte: number | null;
   rekening: { bank: string; nomor: string; pemilik: string };
 };
 
@@ -265,7 +267,9 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
       const gf = periksaBerkas(foto && { ukuran: foto.size, jenis: jenisDariMime(foto.type) }, "foto", pengaturan.batasUnggahByte);
       if (gf) g.foto = gf;
     } else if (langkah === 3) {
-      const gb = periksaBerkas(bukti && { ukuran: bukti.size, jenis: jenisDariMime(bukti.type) }, "bukti", pengaturan.batasUnggahByte);
+      const gb =
+        periksaBerkas(bukti && { ukuran: bukti.size, jenis: jenisDariMime(bukti.type) }, "bukti", pengaturan.batasUnggahByte) ??
+        periksaTotalKiriman(foto?.size ?? 0, bukti?.size ?? 0, pengaturan.batasTotalByte);
       if (gb) g.bukti = gb;
     }
     setGalat(g);
@@ -290,6 +294,12 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
       keLangkah(!foto ? 2 : 3);
       return;
     }
+    const gTotal = periksaTotalKiriman(foto.size, bukti.size, pengaturan.batasTotalByte);
+    if (gTotal) {
+      setGalat({ bukti: gTotal });
+      keLangkah(3);
+      return;
+    }
     const fd = new FormData();
     for (const k of ["email", "nama", "institusi", "telepon", "profilSingkat"] as const) fd.set(k, draf[k]);
     for (const a of draf.areaRiset) fd.append("areaRiset", a);
@@ -306,7 +316,8 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
       try {
         hasil = await kirimPendaftaran(fd);
       } catch {
-        setPesan("Pendaftaran gagal terkirim. Periksa koneksi internet lalu coba lagi.");
+        // Termasuk penolakan platform (mis. body di atas batas hosting) yang tidak sampai ke server action.
+        setPesan("Pendaftaran gagal terkirim. Periksa koneksi internet, atau perkecil berkas yang diunggah, lalu coba lagi.");
         return;
       }
       if (hasil.status === "terkirim") {

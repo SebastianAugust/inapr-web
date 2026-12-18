@@ -1,5 +1,5 @@
 // Pemeriksaan berkas yang diunggah admin (sampul berita, gambar kegiatan, PDF publikasi, tanda tangan) di server:
-// ukuran menurut pengaturan `batas_upload_mb` (tidak pernah melebihi batas keras 5 MB) dan jenis menurut isi berkas
+// ukuran menurut pengaturan `batas_upload_mb` (tidak pernah melebihi batas keras server: 5 MB lokal, 4 MB Vercel Blob) dan jenis menurut isi berkas
 // (magic bytes), bukan nama atau MIME dari peramban.
 import "server-only";
 import { eq } from "drizzle-orm";
@@ -7,6 +7,7 @@ import type { Db } from "@/db";
 import { pengaturan } from "@/db/schema";
 import { batasUnggahEfektif, jenisDariMagic, type JenisBerkas } from "@/lib/pendaftaran/skema";
 import { PENGATURAN_AWAL } from "@/lib/pengaturan";
+import { batasKerasUnggah } from "@/lib/storage/batas";
 import { formatUkuran } from "@/lib/unggah";
 
 export type BerkasMasuk = { isi: Uint8Array; jenis: JenisBerkas; ukuran: number };
@@ -23,7 +24,7 @@ function daftarLabel(boleh: readonly JenisBerkas[]): string {
 export async function batasUnggahSaatIni(db: Db): Promise<number> {
   const [b] = await db.select({ nilai: pengaturan.nilai }).from(pengaturan).where(eq(pengaturan.kunci, "batas_upload_mb")).limit(1);
   const n = Number(b?.nilai ?? PENGATURAN_AWAL.batas_upload_mb);
-  return batasUnggahEfektif(Number.isFinite(n) ? n : Number(PENGATURAN_AWAL.batas_upload_mb));
+  return batasUnggahEfektif(Number.isFinite(n) ? n : Number(PENGATURAN_AWAL.batas_upload_mb), batasKerasUnggah());
 }
 
 /** Periksa satu field berkas dari FormData. Field kosong (tidak memilih berkas) = "kosong". */

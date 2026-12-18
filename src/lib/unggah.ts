@@ -4,6 +4,18 @@
  */
 export const BATAS_UNGGAH_BYTE = 5 * 1024 * 1024;
 
+/**
+ * Batas body permintaan fungsi serverless Vercel (4,5 MB). Berlaku untuk SELURUH permintaan, jadi formulir yang
+ * mengirim beberapa berkas sekaligus (pendaftaran: foto + bukti) dibatasi totalnya, bukan hanya per berkas.
+ */
+export const BATAS_BODY_SERVERLESS_BYTE = 4_500_000;
+
+/** Ruang untuk isian teks dan pembungkus multipart dalam satu permintaan serverless. */
+export const CADANGAN_FORMULIR_BYTE = 200_000;
+
+/** Batas per berkas bawaan saat STORAGE_DRIVER=blob (bisa diubah dengan UPLOAD_MAKS_MB, tidak bisa melebihi body). */
+export const UPLOAD_MAKS_MB_SERVERLESS = 4;
+
 /** Target ukuran setelah kompresi di peramban (sekitar 1 MB). */
 export const TARGET_KOMPRESI_BYTE = 1024 * 1024;
 

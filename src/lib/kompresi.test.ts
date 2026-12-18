@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { PembatasLaju } from "./batas-laju";
 import { gantiEkstensi, kompresBertahap, perluKompresi, pilihLebihKecil, SISI_MAKS, TANGGA_KUALITAS, ukuranTarget } from "./kompresi";
 import { TARGET_KOMPRESI_BYTE } from "./unggah";
 
@@ -54,18 +53,5 @@ describe("kompresi gambar (logika murni)", () => {
     expect(gantiEkstensi("bukti transfer.PNG", "jpg")).toBe("bukti transfer.jpg");
     expect(gantiEkstensi("foto", "jpg")).toBe("foto.jpg");
     expect(gantiEkstensi(".png", "jpg")).toBe("gambar.jpg");
-  });
-});
-
-describe("pembatas laju", () => {
-  it("menolak percobaan ke-(batas+1) dalam jendela, lalu pulih", () => {
-    const p = new PembatasLaju(2, 1000);
-    expect(p.coba("a", 0)).toBe(true);
-    expect(p.coba("a", 100)).toBe(true);
-    expect(p.coba("a", 200)).toBe(false);
-    expect(p.coba("b", 200)).toBe(true); // kunci lain tidak terpengaruh
-    expect(p.coba("a", 1001)).toBe(true); // percobaan di t=0 sudah keluar jendela
-    p.bersihkan(5000);
-    expect(p.jumlahKunci).toBe(0);
   });
 });

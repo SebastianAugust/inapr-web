@@ -7,6 +7,7 @@ import { daftarPendaftaran } from "@/lib/admin/data";
 import { hrefDenganKueri, nomorHalaman, pilihan, satu, type SearchParams } from "@/lib/publik/parameter";
 import { KepalaAdmin, PanelAdmin } from "../panel";
 import { BarisPendaftaranKartu } from "./baris";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Pendaftaran", robots: { index: false, follow: false } };
 
@@ -60,7 +61,7 @@ async function Isi({ searchParams }: { searchParams: Promise<SearchParams> }) {
 /** Daftar pendaftaran (B2, bagian daftar). Antrean menunggu tampil paling lama di atas. */
 export default function HalamanPendaftaran({ searchParams }: PageProps<"/admin/pendaftaran">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="pendaftaran"
         isi={() => (

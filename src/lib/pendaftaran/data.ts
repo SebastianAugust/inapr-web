@@ -5,12 +5,15 @@ import { cache } from "react";
 import { getDb } from "@/db";
 import { pengaturan } from "@/db/schema";
 import { PENGATURAN_AWAL, type KunciPengaturan } from "@/lib/pengaturan";
+import { batasKerasUnggah, batasTotalKiriman } from "@/lib/storage/batas";
 import { batasUnggahEfektif } from "./skema";
 
 export type PengaturanDaftar = {
   biaya: number;
   lamaBerlakuBulan: number;
   batasUnggahByte: number;
+  /** Batas total berkas dalam satu kiriman (foto + bukti), null bila server tidak membatasi body (driver lokal). */
+  batasTotalByte: number | null;
   rekening: { bank: string; nomor: string; pemilik: string };
 };
 
@@ -36,7 +39,8 @@ export const ambilPengaturanDaftar = cache(async (): Promise<PengaturanDaftar> =
   return {
     biaya: Math.round(angka(p.get("biaya_keanggotaan"), PENGATURAN_AWAL.biaya_keanggotaan)),
     lamaBerlakuBulan: Math.round(angka(p.get("lama_berlaku_bulan"), PENGATURAN_AWAL.lama_berlaku_bulan)),
-    batasUnggahByte: batasUnggahEfektif(angka(p.get("batas_upload_mb"), PENGATURAN_AWAL.batas_upload_mb)),
+    batasUnggahByte: batasUnggahEfektif(angka(p.get("batas_upload_mb"), PENGATURAN_AWAL.batas_upload_mb), batasKerasUnggah()),
+    batasTotalByte: batasTotalKiriman(),
     rekening: {
       bank: p.get("rekening_bank")?.trim() ?? "",
       nomor: p.get("rekening_nomor")?.trim() ?? "",

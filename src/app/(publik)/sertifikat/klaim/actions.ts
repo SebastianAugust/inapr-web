@@ -27,7 +27,7 @@ export async function klaimAksi(_sebelum: HasilKlaimForm, fd: FormData): Promise
   }
 
   const ip = hashIp(await ipKlien(), "klaim");
-  if (!pembatas("klaim-ip", 20, 15 * 60_000).coba(ip) || !pembatas("klaim-email", 10, 15 * 60_000).coba(r.data.email)) {
+  if (!(await pembatas("klaim-ip", 20, 15 * 60_000).coba(ip)) || !(await pembatas("klaim-email", 10, 15 * 60_000).coba(r.data.email))) {
     return { status: "galat", pesan: "Terlalu banyak percobaan. Coba lagi sekitar 15 menit lagi.", nilai };
   }
 
@@ -46,7 +46,7 @@ export async function klaimAksi(_sebelum: HasilKlaimForm, fd: FormData): Promise
   if (h.hasil === "sudah-terbit") {
     // Kode tidak ditampilkan ke siapa pun yang mengetik email; PDF dikirim ulang ke pemilik email (dibatasi).
     const kode = h.kode;
-    if (pembatas("klaim-kirim-ulang", 2, 60 * 60_000).coba(kode)) after(() => kirimEmailSertifikat(getDb(), kode));
+    if (await pembatas("klaim-kirim-ulang", 2, 60 * 60_000).coba(kode)) after(() => kirimEmailSertifikat(getDb(), kode));
     return { status: "sudah-terbit", nilai };
   }
 

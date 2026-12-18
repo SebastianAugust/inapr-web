@@ -34,7 +34,7 @@ export async function mintaKodeMasuk(fd: FormData): Promise<HasilMinta> {
     const ip = hashIp(await ipKlien(), "masuk-anggota");
     const kunciEmail = hashIp(email.data, "masuk-anggota-email");
     // Per IP 10 permintaan dan per email 3 permintaan dalam 15 menit. Batas per email berlaku untuk email apa pun.
-    if (!pembatas("masuk-minta-ip", 10, 15 * MENIT).coba(ip) || !pembatas("masuk-minta-email", 3, 15 * MENIT).coba(kunciEmail)) {
+    if (!(await pembatas("masuk-minta-ip", 10, 15 * MENIT).coba(ip)) || !(await pembatas("masuk-minta-email", 3, 15 * MENIT).coba(kunciEmail))) {
       return { status: "galat", pesan: "Terlalu banyak permintaan kode. Tunggu sekitar 15 menit, lalu coba lagi." };
     }
     const t = await buatTantangan(email.data);
@@ -66,7 +66,7 @@ export async function masukDenganKode(fd: FormData): Promise<HasilKodeMasuk> {
 
   let anggotaId: number;
   try {
-    if (!pembatas("masuk-kode-ip", 30, 15 * MENIT).coba(hashIp(await ipKlien(), "masuk-kode"))) {
+    if (!(await pembatas("masuk-kode-ip", 30, 15 * MENIT).coba(hashIp(await ipKlien(), "masuk-kode")))) {
       return { status: "galat", pesan: "Terlalu banyak percobaan kode. Tunggu sekitar 15 menit, lalu coba lagi.", kirimUlang: false };
     }
     const jar = await cookies();

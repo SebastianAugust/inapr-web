@@ -7,6 +7,12 @@ import { formatTglBulan } from "@/lib/publik/format";
 import { kegiatanBisaDiklaim } from "@/lib/sertifikat/layanan";
 import { FormKlaim } from "./form-klaim";
 
+/**
+ * Server action di halaman ini membuat PDF (kartu, surat sambutan, atau sertifikat) dan mengirim email berlampiran;
+ * di hosting serverless batas waktu action mengikuti halaman.
+ */
+export const maxDuration = 30;
+
 export const metadata: Metadata = {
   title: "Klaim sertifikat",
   description: "Anggota INAPR yang hadir di webinar bisa mengklaim sertifikat kehadiran di sini.",

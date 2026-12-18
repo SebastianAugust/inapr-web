@@ -15,6 +15,7 @@ import { daftarPembayaran, type BarisPembayaran } from "@/lib/admin/data";
 import { formatRupiah, formatTglBulan } from "@/lib/publik/format";
 import { hrefDenganKueri, nomorHalaman, pilihan, satu, type SearchParams } from "@/lib/publik/parameter";
 import { KepalaAdmin, PanelAdmin } from "../panel";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Invoice", robots: { index: false, follow: false } };
 
@@ -109,7 +110,7 @@ async function TombolEkspor({ searchParams }: { searchParams: Promise<SearchPara
 /** Pembayaran pendaftaran dan perpanjangan (B9). Menunggu tampil paling atas. */
 export default function HalamanInvoice({ searchParams }: PageProps<"/admin/invoice">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="invoice"
         isi={() => (

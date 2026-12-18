@@ -58,9 +58,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     serverActions: {
-      // Pendaftaran mengirim dua berkas (foto + bukti bayar) masing-masing maksimal 5 MB (BATAS_UNGGAH_BYTE),
-      // plus isian dan overhead multipart. Bawaan Next hanya 1 MB.
-      bodySizeLimit: "11mb",
+      // Pendaftaran mengirim dua berkas (foto + bukti bayar) sekaligus. Server Node sendiri (STORAGE_DRIVER=lokal):
+      // masing-masing maks 5 MB + isian = 11 MB. Vercel (STORAGE_DRIVER=blob): platform menolak body di atas 4,5 MB
+      // apa pun nilai ini, jadi disamakan; formulir membatasi per berkas dan total (src/lib/storage/batas.ts).
+      // Dibaca saat build: STORAGE_DRIVER harus tersedia di environment build Vercel.
+      bodySizeLimit: process.env.STORAGE_DRIVER?.trim().toLowerCase() === "blob" ? "4.5mb" : "11mb",
     },
   },
   images: {

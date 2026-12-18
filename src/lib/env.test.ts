@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEnv } from "./env";
+import { getDatabaseSsl, getDbPoolMax, getSiteUrl, getStorageDriver, getUploadMaksMb, parseEnv, tujuanDatabase } from "./env";
 
 const base = {
   DATABASE_URL: "mysql://root:@127.0.0.1:3306/inapr",
@@ -35,5 +35,40 @@ describe("parseEnv", () => {
 
   it("menolak SESSION_SECRET pendek", () => {
     expect(() => parseEnv({ ...base, SESSION_SECRET: "pendek" })).toThrow(/SESSION_SECRET/);
+  });
+});
+
+describe("env deploy serverless", () => {
+  it("tujuanDatabase tanpa kredensial, mengenali host lokal", () => {
+    const t = tujuanDatabase("mysql://user:sandi%40rahasia@db.contoh.cloud:4000/inapr_demo");
+    expect(t.teks).toBe("db.contoh.cloud:4000/inapr_demo");
+    expect(t.teks).not.toContain("sandi");
+    expect(t.lokal).toBe(false);
+    expect(tujuanDatabase("mysql://u:p@127.0.0.1/inapr_web").lokal).toBe(true);
+    expect(tujuanDatabase("mysql://u:p@localhost:3306/inapr_web").teks).toBe("localhost:3306/inapr_web");
+  });
+
+  it("DATABASE_SSL, DB_POOL_MAX, STORAGE_DRIVER, UPLOAD_MAKS_MB", () => {
+    expect(getDatabaseSsl({})).toBe(false);
+    expect(getDatabaseSsl({ DATABASE_SSL: "true" })).toBe(true);
+    expect(getDatabaseSsl({ DATABASE_SSL: "false" })).toBe(false);
+    expect(() => getDatabaseSsl({ DATABASE_SSL: "ya" })).toThrow(/DATABASE_SSL/);
+    expect(getDbPoolMax({})).toBe(3);
+    expect(getDbPoolMax({ DB_POOL_MAX: "5" })).toBe(5);
+    expect(() => getDbPoolMax({ DB_POOL_MAX: "0" })).toThrow(/DB_POOL_MAX/);
+    expect(getStorageDriver({})).toBe("lokal");
+    expect(getStorageDriver({ STORAGE_DRIVER: "blob" })).toBe("blob");
+    expect(() => getStorageDriver({ STORAGE_DRIVER: "s3" })).toThrow(/STORAGE_DRIVER/);
+    expect(getUploadMaksMb({ UPLOAD_MAKS_MB: "4" })).toBe(4);
+    expect(() => getUploadMaksMb({ UPLOAD_MAKS_MB: "-1" })).toThrow(/UPLOAD_MAKS_MB/);
+  });
+});
+
+describe("getSiteUrl", () => {
+  it("SITE_URL menang; tanpa itu domain produksi Vercel; terakhir localhost", () => {
+    expect(getSiteUrl({ SITE_URL: "https://inapr.org/", VERCEL_PROJECT_PRODUCTION_URL: "x.vercel.app" })).toBe("https://inapr.org");
+    expect(getSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "inapr-demo.vercel.app" })).toBe("https://inapr-demo.vercel.app");
+    expect(getSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "bukan host/../x" })).toBe("http://localhost:3000");
+    expect(getSiteUrl({})).toBe("http://localhost:3000");
   });
 });

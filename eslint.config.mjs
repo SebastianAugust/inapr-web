@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Hasil generate Drizzle dan berkas unggahan.
     "drizzle/**",
     "storage/**",
+    // Hasil uji Playwright (laporan HTML, trace, log server).
+    "e2e/.hasil/**",
   ]),
 ]);
 

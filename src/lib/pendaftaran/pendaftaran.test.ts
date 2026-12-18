@@ -10,6 +10,7 @@ import {
   jenisDariMime,
   langkahGalatPertama,
   normalkanTelepon,
+  periksaTotalKiriman,
   periksaBerkas,
   PROFIL_MAKS,
   skemaDataDiri,
@@ -157,5 +158,24 @@ describe("teks pendaftaran", async () => {
     expect(periodeBiaya(12)).toBe("per tahun");
     expect(periodeBiaya(24)).toBe("per 2 tahun");
     expect(periodeBiaya(6)).toBe("per 6 bulan");
+  });
+});
+
+describe("batas unggah untuk hosting serverless", () => {
+  const MB = 1024 * 1024;
+  it("batas keras server menurunkan pengaturan admin", () => {
+    expect(batasUnggahEfektif(5, 4 * MB)).toBe(4 * MB);
+    expect(batasUnggahEfektif(undefined, 4 * MB)).toBe(4 * MB);
+    expect(batasUnggahEfektif(2, 4 * MB)).toBe(2 * MB);
+    expect(batasUnggahEfektif(3, 10 * MB)).toBe(3 * MB);
+    expect(batasUnggahEfektif(undefined, 10 * MB)).toBe(BATAS_UNGGAH_BYTE);
+  });
+
+  it("total foto + bukti di atas batas kiriman ditolak dengan sisa ruang untuk bukti", () => {
+    expect(periksaTotalKiriman(4 * MB, 4 * MB, null)).toBeNull();
+    expect(periksaTotalKiriman(1 * MB, 3 * MB, 4_300_000)).toBeNull();
+    const pesan = periksaTotalKiriman(1 * MB, 3.9 * MB, 4_300_000);
+    expect(pesan).toMatch(/terlalu besar/);
+    expect(pesan).toMatch(/bukti paling besar 3,1 MB/);
   });
 });

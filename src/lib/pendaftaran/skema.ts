@@ -176,10 +176,25 @@ export function periksaBerkas(
   return null;
 }
 
-/** Batas unggah efektif: pengaturan `batas_upload_mb`, tidak pernah melebihi batas keras server. */
-export function batasUnggahEfektif(batasMb: number | null | undefined): number {
-  if (!batasMb || !Number.isFinite(batasMb) || batasMb <= 0) return BATAS_UNGGAH_BYTE;
-  return Math.min(Math.floor(batasMb * 1024 * 1024), BATAS_UNGGAH_BYTE);
+/**
+ * Batas total berkas pendaftaran (foto + bukti dikirim dalam satu permintaan). Hanya berlaku bila server dibatasi
+ * body-nya (Vercel: 4,5 MB per permintaan); `batasTotalByte` null = tanpa batas total. Galat ditaruh di bukti karena
+ * foto sudah dikompres di peramban, jadi yang bisa diperkecil pengguna adalah bukti pembayaran.
+ */
+export function periksaTotalKiriman(ukuranFoto: number, ukuranBukti: number, batasTotalByte: number | null): string | null {
+  if (batasTotalByte === null || ukuranFoto + ukuranBukti <= batasTotalByte) return null;
+  const sisa = Math.max(batasTotalByte - ukuranFoto, 0);
+  return `Foto dan bukti pembayaran bersama-sama terlalu besar (${formatUkuran(ukuranFoto + ukuranBukti)}). Maksimal ${formatUkuran(batasTotalByte)}, jadi bukti paling besar ${formatUkuran(sisa)}. Unggah tangkapan layar JPG atau PDF yang lebih kecil.`;
+}
+
+/**
+ * Batas unggah efektif: pengaturan `batas_upload_mb`, tidak pernah melebihi batas keras server. `kerasByte` dari
+ * `batasKerasUnggah()` (src/lib/storage) di server: 5 MB untuk driver lokal, 4 MB untuk Vercel Blob.
+ */
+export function batasUnggahEfektif(batasMb: number | null | undefined, kerasByte: number = BATAS_UNGGAH_BYTE): number {
+  const keras = Math.min(kerasByte, BATAS_UNGGAH_BYTE);
+  if (!batasMb || !Number.isFinite(batasMb) || batasMb <= 0) return keras;
+  return Math.min(Math.floor(batasMb * 1024 * 1024), keras);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

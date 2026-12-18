@@ -56,7 +56,7 @@ async function IsiBeranda() {
       <BagianBidang nomor={nomor(1)} />
       {adaAgenda && <BagianAcara nomor={nomor(2)} mendatang={mendatang} lalu={lalu} />}
       <BagianDirektori nomor={nomor(3)} anggota={anggota} />
-      <BagianKeanggotaan nomor={nomor(4)} biaya={pengaturan.biayaKeanggotaan} />
+      <BagianKeanggotaan nomor={nomor(4)} biaya={pengaturan.biayaKeanggotaan} batasUnggahByte={pengaturan.batasUnggahByte} />
       {(berita.baris.length > 0 || publikasi.length > 0) && (
         <BagianBeritaPublikasi nomor={nomor(5)} berita={berita.baris} publikasi={publikasi} />
       )}

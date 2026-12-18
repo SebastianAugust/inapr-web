@@ -44,3 +44,6 @@ next-env.d.ts
 # berkas unggahan (UPLOAD_DIR bawaan)
 /storage/*
 !/storage/.gitkeep
+
+# Hasil uji end-to-end Playwright (log server, akun acak, laporan, unggahan uji)
+/e2e/.hasil/

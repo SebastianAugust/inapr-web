@@ -12,6 +12,13 @@ import { satu, type SearchParams } from "@/lib/publik/parameter";
 import { PanelAdmin } from "../../panel";
 import { simpanAnggota } from "../actions";
 import { FormAnggota } from "../form-anggota";
+import { MemuatAdmin } from "@/components/admin/memuat";
+
+/**
+ * Server action di halaman ini membuat PDF (kartu, surat sambutan, atau sertifikat) dan mengirim email berlampiran;
+ * di hosting serverless batas waktu action mengikuti halaman.
+ */
+export const maxDuration = 30;
 
 export const metadata: Metadata = { title: "Detail anggota", robots: { index: false, follow: false } };
 
@@ -118,7 +125,7 @@ async function Isi({ params, searchParams }: { params: Promise<{ id: string }>; 
 /** Detail dan ubah data anggota (B5). */
 export default function HalamanDetailAnggota({ params, searchParams }: PageProps<"/admin/anggota/[id]">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin aktif="anggota" isi={() => <Isi params={params} searchParams={searchParams} />} />
     </Suspense>
   );

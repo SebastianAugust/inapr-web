@@ -15,6 +15,7 @@ import { satu, type SearchParams } from "@/lib/publik/parameter";
 import { KepalaAdmin, PanelAdmin } from "../panel";
 import { kirimUlangAksi, ubahPenggunaAksi, undangAksi } from "./actions";
 import { FormUbahPengguna, FormUndang } from "./form-pengguna";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Pengguna", robots: { index: false, follow: false } };
 
@@ -150,7 +151,7 @@ async function Isi({ searchParams, admin }: { searchParams: Promise<SearchParams
 /** Pengurus dan peran (B11): hanya superadmin (dicek di server lewat PanelAdmin dan di setiap aksi). */
 export default function HalamanPengguna({ searchParams }: PageProps<"/admin/pengguna">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="pengguna"
         perlu="superadmin"

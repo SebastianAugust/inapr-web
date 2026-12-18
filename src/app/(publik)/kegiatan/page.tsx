@@ -147,7 +147,7 @@ async function DaftarKegiatan({ searchParams }: { searchParams: Promise<SearchPa
           <Link
             href={hrefDenganKueri("/kegiatan", { jenis, muat: muat + 1 }) + "#sebelumnya"}
             scroll={false}
-            className="mt-6 inline-block text-[1.0625rem] font-semibold text-teks-terang hover:underline"
+            className="sentuh mt-6 inline-block text-[1.0625rem] font-semibold text-teks-terang hover:underline"
           >
             Muat kegiatan lainnya
           </Link>

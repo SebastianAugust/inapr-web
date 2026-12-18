@@ -1,6 +1,6 @@
 // Teks tetap halaman publik, disalin dari board P3, G1, G7, G8. Teks dalam kurung siku adalah placeholder
 // konten dari desain: biarkan apa adanya sampai pengurus memberi teks final (jangan dikarang).
-import { BATAS_UNGGAH_BYTE, labelJenis } from "@/lib/unggah";
+import { BATAS_UNGGAH_BYTE, formatUkuran, labelJenis } from "@/lib/unggah";
 
 /** P3 · Tentang INAPR. */
 export const TENTANG_RINGKAS =
@@ -28,12 +28,12 @@ export const AREA_RISET = [
   "Robotika",
 ] as const;
 
-/** P3 · 04 Keanggotaan, langkah di sisi kanan. */
-export const LANGKAH_DAFTAR: Array<{ judul: string; keterangan: string }> = [
+/** P3 · 04 Keanggotaan, langkah di sisi kanan. `batasByte` = batas unggah efektif dari server. */
+export const langkahDaftar = (batasByte: number = BATAS_UNGGAH_BYTE): Array<{ judul: string; keterangan: string }> => [
   { judul: "Isi formulir", keterangan: "Data diri, area riset, dan profil singkat." },
   {
     judul: "Unggah bukti pembayaran",
-    keterangan: `${labelJenis("image/jpeg,image/png,application/pdf")}, maksimal ${BATAS_UNGGAH_BYTE / 1024 / 1024} MB.`,
+    keterangan: `${labelJenis("image/jpeg,image/png,application/pdf")}, maksimal ${formatUkuran(batasByte)}.`,
   },
   { judul: "Pengurus memeriksa", keterangan: "Biasanya dalam [N] hari kerja." },
   { judul: "Nomor anggota dan kartu terbit", keterangan: "Contoh: 20261210001, dari tanggal daftar dan urutan." },

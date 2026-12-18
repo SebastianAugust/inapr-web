@@ -17,7 +17,7 @@ import {
   skemaPendaftaran,
   type GalatPendaftaran,
   type HasilDaftar,
-  type IsianPendaftaran,
+  type IsianPendaftaran, periksaTotalKiriman,
 } from "@/lib/pendaftaran/skema";
 import { emailPendaftaranDiterima } from "@/emails/keanggotaan";
 import { namaSapaan } from "@/lib/pendaftaran/teks";
@@ -111,7 +111,7 @@ export async function kirimPendaftaran(fd: FormData): Promise<HasilDaftar> {
 
   let dalamBatas: boolean;
   try {
-    dalamBatas = pembatas("daftar", BATAS_KIRIM, JENDELA_MS).coba(hashIp(await ipKlien(), "daftar"));
+    dalamBatas = await pembatas("daftar", BATAS_KIRIM, JENDELA_MS).coba(hashIp(await ipKlien(), "daftar"));
   } catch (e) {
     console.error("[daftar] gagal memeriksa batas laju:", e instanceof Error ? e.message : e);
     return galatHasil("Pendaftaran belum bisa dikirim karena gangguan di server. Coba lagi beberapa saat lagi.");
@@ -135,6 +135,10 @@ export async function kirimPendaftaran(fd: FormData): Promise<HasilDaftar> {
   ]);
   if (foto.galat) galat.foto = foto.galat;
   if (bukti.galat) galat.bukti = bukti.galat;
+  if (foto.berkas && bukti.berkas) {
+    const gTotal = periksaTotalKiriman(foto.berkas.isi.byteLength, bukti.berkas.isi.byteLength, pengaturan.batasTotalByte);
+    if (gTotal) galat.bukti = gTotal;
+  }
   if (!hasil.success || !foto.berkas || !bukti.berkas) return galatHasil("Ada isian yang perlu diperbaiki.", galat);
 
   const data = hasil.data;

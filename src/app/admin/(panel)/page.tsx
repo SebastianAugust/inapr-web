@@ -9,6 +9,7 @@ import { namaSapaan } from "@/lib/pendaftaran/teks";
 import { formatJam, formatTanggal, formatTglBulan } from "@/lib/publik/format";
 import { KepalaAdmin, PanelAdmin } from "./panel";
 import { BarisPendaftaranKartu } from "./pendaftaran/baris";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Ringkasan admin", robots: { index: false, follow: false } };
 
@@ -123,7 +124,7 @@ async function IsiRingkasan() {
 /** Ringkasan admin (B1). */
 export default function HalamanRingkasan() {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="ringkasan"
         isi={(admin) => {

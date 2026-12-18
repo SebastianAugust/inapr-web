@@ -28,6 +28,7 @@ import { urlMedia } from "@/lib/publik/tautan";
 import { KepalaAdmin, PanelAdmin } from "../panel";
 import { hapusBeritaAksi, simpanBeritaAksi } from "./actions";
 import { FormBerita, type NilaiBerita } from "./form-berita";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Berita", robots: { index: false, follow: false } };
 
@@ -146,7 +147,7 @@ async function Isi({ searchParams }: { searchParams: Promise<SearchParams> }) {
 /** Kelola berita (B7): daftar berfilter di kiri, formulir tulis/ubah di kanan (`?ubah=id`). */
 export default function HalamanBerita({ searchParams }: PageProps<"/admin/berita">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="berita"
         isi={() => (

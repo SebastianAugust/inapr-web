@@ -5,11 +5,12 @@ import { wajibAdmin, wajibSuperadmin, type AdminMasuk } from "@/lib/auth/penjaga
 import type { KebutuhanPeran } from "@/lib/auth/aturan";
 import type { AdminNavId } from "@/lib/navigasi";
 import { keluarAdmin } from "../actions";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 /**
  * Panel admin terjaga: memeriksa sesi (dan peran) di server SEBELUM merender apa pun, lalu membungkus isi dengan
  * AdminShell (B1). `isi` adalah fungsi supaya isi halaman hanya dibuat setelah penjaga lolos dan menerima data admin.
- * Bungkus pemanggilnya dengan <Suspense> (membaca cookie = data per permintaan).
+ * Bungkus pemanggilnya dengan <Suspense fallback={<MemuatAdmin />}> (membaca cookie = data per permintaan).
  */
 export async function PanelAdmin({
   aktif,
@@ -60,7 +61,7 @@ export function KepalaAdmin({ eyebrow, judul, kanan }: { eyebrow: string; judul:
 export function halamanSegera(aktif: AdminNavId, judul: string) {
   return function HalamanSegera() {
     return (
-      <Suspense>
+      <Suspense fallback={<MemuatAdmin />}>
         <PanelAdmin
           aktif={aktif}
           isi={() => (

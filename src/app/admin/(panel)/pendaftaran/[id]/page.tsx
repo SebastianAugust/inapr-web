@@ -13,6 +13,13 @@ import { formatRupiah, formatTanggalKalender } from "@/lib/publik/format";
 import { satu, type SearchParams } from "@/lib/publik/parameter";
 import { PanelAdmin } from "../../panel";
 import { FormKeputusan } from "./form-keputusan";
+import { MemuatAdmin } from "@/components/admin/memuat";
+
+/**
+ * Server action di halaman ini membuat PDF (kartu, surat sambutan, atau sertifikat) dan mengirim email berlampiran;
+ * di hosting serverless batas waktu action mengikuti halaman.
+ */
+export const maxDuration = 30;
 
 export const metadata: Metadata = { title: "Periksa pendaftaran", robots: { index: false, follow: false } };
 
@@ -118,7 +125,7 @@ async function Isi({ params, searchParams }: { params: Promise<{ id: string }>; 
 /** Periksa pendaftaran (B2). */
 export default function HalamanPeriksaPendaftaran({ params, searchParams }: PageProps<"/admin/pendaftaran/[id]">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin aktif="pendaftaran" isi={() => <Isi params={params} searchParams={searchParams} />} />
     </Suspense>
   );

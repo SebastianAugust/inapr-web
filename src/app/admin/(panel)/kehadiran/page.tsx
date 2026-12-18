@@ -11,6 +11,13 @@ import { satu, type SearchParams } from "@/lib/publik/parameter";
 import { daftarKegiatanKehadiran, dataKehadiran } from "@/lib/sertifikat/layanan";
 import { KepalaAdmin, PanelAdmin } from "../panel";
 import { TabelKehadiran, TombolTerbitkan, type BarisKehadiran } from "./tabel-kehadiran";
+import { MemuatAdmin } from "@/components/admin/memuat";
+
+/**
+ * Server action di halaman ini membuat PDF (kartu, surat sambutan, atau sertifikat) dan mengirim email berlampiran;
+ * di hosting serverless batas waktu action mengikuti halaman.
+ */
+export const maxDuration = 30;
 
 export const metadata: Metadata = { title: "Kehadiran dan sertifikat", robots: { index: false, follow: false } };
 
@@ -139,7 +146,7 @@ async function Isi({ searchParams }: { searchParams: Promise<SearchParams> }) {
 /** Kehadiran dan sertifikat (B3). */
 export default function HalamanKehadiran({ searchParams }: PageProps<"/admin/kehadiran">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin aktif="sertifikat" isi={() => <Isi searchParams={searchParams} />} />
     </Suspense>
   );

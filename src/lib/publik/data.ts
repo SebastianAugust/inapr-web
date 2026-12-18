@@ -12,6 +12,8 @@ import { getDb } from "@/db";
 import { anggota, berita, kegiatan, KATEGORI_BERITA, JENIS_PUBLIKASI, pendaftarKegiatan, pengaturan, publikasi } from "@/db/schema";
 import { tanggalJakarta } from "@/lib/domain/tanggal";
 import { PENGATURAN_AWAL } from "@/lib/pengaturan";
+import { batasUnggahEfektif } from "@/lib/pendaftaran/skema";
+import { batasKerasUnggah } from "@/lib/storage/batas";
 import { bersihkanArea, escapeLike, urutkanArea } from "./direktori";
 import type { JenisKegiatan } from "./kegiatan";
 
@@ -22,7 +24,7 @@ export type JenisPublikasi = (typeof JENIS_PUBLIKASI)[number];
 // Pengaturan
 // ---------------------------------------------------------------------------------------------------------------
 
-export type PengaturanPublik = { biayaKeanggotaan: number; lamaBerlakuBulan: number };
+export type PengaturanPublik = { biayaKeanggotaan: number; lamaBerlakuBulan: number; batasUnggahByte: number };
 
 function angka(nilai: string | undefined, cadangan: string): number {
   const n = Number(nilai ?? cadangan);
@@ -34,11 +36,12 @@ export const ambilPengaturanPublik = cache(async (): Promise<PengaturanPublik> =
   const baris = await getDb()
     .select({ kunci: pengaturan.kunci, nilai: pengaturan.nilai })
     .from(pengaturan)
-    .where(or(eq(pengaturan.kunci, "biaya_keanggotaan"), eq(pengaturan.kunci, "lama_berlaku_bulan")));
+    .where(or(eq(pengaturan.kunci, "biaya_keanggotaan"), eq(pengaturan.kunci, "lama_berlaku_bulan"), eq(pengaturan.kunci, "batas_upload_mb")));
   const peta = new Map(baris.map((b) => [b.kunci, b.nilai]));
   return {
     biayaKeanggotaan: angka(peta.get("biaya_keanggotaan"), PENGATURAN_AWAL.biaya_keanggotaan),
     lamaBerlakuBulan: angka(peta.get("lama_berlaku_bulan"), PENGATURAN_AWAL.lama_berlaku_bulan),
+    batasUnggahByte: batasUnggahEfektif(angka(peta.get("batas_upload_mb"), PENGATURAN_AWAL.batas_upload_mb), batasKerasUnggah()),
   };
 });
 

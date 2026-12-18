@@ -28,6 +28,7 @@ import { urlMedia } from "@/lib/publik/tautan";
 import { KepalaAdmin, PanelAdmin } from "../panel";
 import { hapusKegiatanAksi, simpanKegiatanAksi } from "./actions";
 import { FormKegiatan, type NilaiKegiatan } from "./form-kegiatan";
+import { MemuatAdmin } from "@/components/admin/memuat";
 
 export const metadata: Metadata = { title: "Kegiatan", robots: { index: false, follow: false } };
 
@@ -171,7 +172,7 @@ async function Isi({ searchParams }: { searchParams: Promise<SearchParams> }) {
 /** Kelola kegiatan (B6): daftar berfilter di kiri, formulir buat/ubah di kanan (`?ubah=id`). */
 export default function HalamanKegiatan({ searchParams }: PageProps<"/admin/kegiatan">) {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="kegiatan"
         isi={() => (

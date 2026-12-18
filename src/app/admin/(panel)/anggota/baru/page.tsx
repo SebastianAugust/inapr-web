@@ -5,13 +5,20 @@ import { KELAS_KARTU_ROSE, KepalaDetail } from "@/components/admin/detail";
 import { PanelAdmin } from "../../panel";
 import { tambahAnggota } from "../actions";
 import { FormAnggota } from "../form-anggota";
+import { MemuatAdmin } from "@/components/admin/memuat";
+
+/**
+ * Server action di halaman ini membuat PDF (kartu, surat sambutan, atau sertifikat) dan mengirim email berlampiran;
+ * di hosting serverless batas waktu action mengikuti halaman.
+ */
+export const maxDuration = 30;
 
 export const metadata: Metadata = { title: "Tambah anggota manual", robots: { index: false, follow: false } };
 
 /** B5 "Tambah anggota manual". */
 export default function HalamanTambahAnggota() {
   return (
-    <Suspense>
+    <Suspense fallback={<MemuatAdmin />}>
       <PanelAdmin
         aktif="anggota"
         isi={() => (

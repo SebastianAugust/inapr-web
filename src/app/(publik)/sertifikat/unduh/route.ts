@@ -3,6 +3,9 @@ import { namaBerkasSertifikat } from "@/lib/sertifikat/aturan";
 import { bukaTokenUnduh, pdfSertifikat, sertifikatDenganKode } from "@/lib/sertifikat/layanan";
 import { responsPdf } from "@/lib/sertifikat/respons";
 
+/** Membuat PDF (pdf-lib + font tersemat) dan membaca foto dari penyimpanan: beri waktu lebih dari bawaan platform. */
+export const maxDuration = 30;
+
 /**
  * Unduh PDF sertifikat tepat setelah klaim (N6 "Unduh PDF"), tanpa masuk. Token bertanda tangan berisi kode dan
  * batas waktu (satu jam); setelah itu anggota mengunduh dari halaman anggota.
