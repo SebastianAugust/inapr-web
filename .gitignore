@@ -41,8 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# landing hasil build (dibuat oleh npm run build:landing)
-/public/landing
-/landing/node_modules
-/landing/dist
-/landing/dist-ssr
+# berkas unggahan (UPLOAD_DIR bawaan)
+/storage/*
+!/storage/.gitkeep

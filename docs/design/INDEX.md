@@ -1,0 +1,44 @@
+# Indeks desain (screenshot tiap board)
+
+- `P3.jpg` : 1.1 · Beranda (landing)
+- `E1.jpg` : 1.2 · Beranda · keadaan tanpa acara
+- `N7.jpg` : 2.1 · Daftar anggota · langkah 1 data diri
+- `N1.jpg` : 2.2 · Daftar anggota · langkah 2 profil
+- `N2.jpg` : 2.3 · Daftar anggota · langkah 3 pembayaran
+- `N8.jpg` : 2.4 · Daftar anggota · langkah 4 tinjau dan kirim
+- `N3.jpg` : 2.5 · Pendaftaran terkirim
+- `N4.jpg` : 3.1 · Daftar webinar
+- `N6.jpg` : 3.2 · Klaim sertifikat
+- `N5.jpg` : 3.3 · Kartu anggota dan sertifikat (hasil generate)
+- `A1.jpg` : 4.1 · Admin · Masuk
+- `B1.jpg` : 4.2 · Admin · Ringkasan
+- `B2.jpg` : 4.3 · Admin · Periksa pendaftaran
+- `B3.jpg` : 4.4 · Admin · Kehadiran dan sertifikat
+- `B4.jpg` : 4.5 · Admin · Pengaturan
+- `G1.jpg` : 5.1 · Publik · Tentang
+- `G2.jpg` : 5.2 · Publik · Kegiatan
+- `G3.jpg` : 5.3 · Publik · Detail kegiatan
+- `G4.jpg` : 5.4 · Publik · Direktori anggota
+- `G5.jpg` : 5.5 · Publik · Berita
+- `G6.jpg` : 5.6 · Publik · Publikasi
+- `G7.jpg` : 5.7 · Publik · Kontak
+- `G8.jpg` : 5.8 · Publik · Privasi dan ketentuan
+- `G9.jpg` : 5.9 · Publik · Artikel berita
+- `G10.jpg` : 5.10 · Publik · Halaman 404
+- `H1.jpg` : 6.1 · Anggota · Masuk (tautan dan kode)
+- `H2.jpg` : 6.2 · Anggota · Halaman anggota
+- `H3.jpg` : 6.3 · Sertifikat · Verifikasi
+- `H4.jpg` : 6.4 · Anggota · Perpanjangan
+- `A5.jpg` : 4.6 · Admin · Lupa kata sandi
+- `B5.jpg` : 4.7 · Admin · Anggota
+- `B6.jpg` : 4.8 · Admin · Kegiatan
+- `B7.jpg` : 4.9 · Admin · Berita
+- `B8.jpg` : 4.10 · Admin · Publikasi
+- `B9.jpg` : 4.11 · Admin · Invoice
+- `B10.jpg` : 4.12 · Admin · Audit log
+- `B11.jpg` : 4.13 · Admin · Pengguna
+- `M1.jpg` : 7.1 · Email · Masuk dan sambutan
+- `M2.jpg` : 7.2 · Email · Penolakan dan konfirmasi webinar
+- `M3.jpg` : 7.3 · Email · Pengingat dan sertifikat
+- `K1.jpg` : 8.1 · Mobile · Beranda, menu, daftar
+- `K2.jpg` : 8.2 · Mobile · Tinjau, kegiatan, anggota

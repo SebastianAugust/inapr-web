@@ -1,0 +1,1637 @@
+{
+  "version": "5",
+  "dialect": "mysql",
+  "id": "1fb38d5f-2a8b-43c0-93ff-3048183071ff",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "anggota": {
+      "name": "anggota",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "nomor_anggota": {
+          "name": "nomor_anggota",
+          "type": "char(11)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "institusi": {
+          "name": "institusi",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "telepon": {
+          "name": "telepon",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "area_riset": {
+          "name": "area_riset",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "profil_singkat": {
+          "name": "profil_singkat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "foto_path": {
+          "name": "foto_path",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tampil_di_direktori": {
+          "name": "tampil_di_direktori",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "status_pendaftaran": {
+          "name": "status_pendaftaran",
+          "type": "enum('menunggu','disetujui','ditolak')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'menunggu'"
+        },
+        "alasan_penolakan": {
+          "name": "alasan_penolakan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "disetujui_pada": {
+          "name": "disetujui_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "disetujui_oleh": {
+          "name": "disetujui_oleh",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "berlaku_sampai": {
+          "name": "berlaku_sampai",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "diperbarui_pada": {
+          "name": "diperbarui_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "anggota_status_dibuat_idx": {
+          "name": "anggota_status_dibuat_idx",
+          "columns": [
+            "status_pendaftaran",
+            "dibuat_pada"
+          ],
+          "isUnique": false
+        },
+        "anggota_status_berlaku_idx": {
+          "name": "anggota_status_berlaku_idx",
+          "columns": [
+            "status_pendaftaran",
+            "berlaku_sampai"
+          ],
+          "isUnique": false
+        },
+        "anggota_direktori_idx": {
+          "name": "anggota_direktori_idx",
+          "columns": [
+            "status_pendaftaran",
+            "tampil_di_direktori",
+            "nama"
+          ],
+          "isUnique": false
+        },
+        "anggota_nama_idx": {
+          "name": "anggota_nama_idx",
+          "columns": [
+            "nama"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "anggota_disetujui_oleh_pengguna_admin_id_fk": {
+          "name": "anggota_disetujui_oleh_pengguna_admin_id_fk",
+          "tableFrom": "anggota",
+          "tableTo": "pengguna_admin",
+          "columnsFrom": [
+            "disetujui_oleh"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "anggota_id": {
+          "name": "anggota_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "anggota_nomor_unik": {
+          "name": "anggota_nomor_unik",
+          "columns": [
+            "nomor_anggota"
+          ]
+        },
+        "anggota_email_unik": {
+          "name": "anggota_email_unik",
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "berita": {
+      "name": "berita",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "judul": {
+          "name": "judul",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kategori": {
+          "name": "kategori",
+          "type": "enum('berita','kegiatan','pengumuman')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'berita'"
+        },
+        "ringkasan": {
+          "name": "ringkasan",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "isi": {
+          "name": "isi",
+          "type": "mediumtext",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "gambar_path": {
+          "name": "gambar_path",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "enum('draf','terbit')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'draf'"
+        },
+        "terbit_pada": {
+          "name": "terbit_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "diperbarui_pada": {
+          "name": "diperbarui_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "berita_status_terbit_idx": {
+          "name": "berita_status_terbit_idx",
+          "columns": [
+            "status",
+            "terbit_pada"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "berita_id": {
+          "name": "berita_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "berita_slug_unik": {
+          "name": "berita_slug_unik",
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "counter_nomor": {
+      "name": "counter_nomor",
+      "columns": {
+        "jenis": {
+          "name": "jenis",
+          "type": "enum('anggota','sertifikat')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'anggota'"
+        },
+        "tanggal": {
+          "name": "tanggal",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "terakhir": {
+          "name": "terakhir",
+          "type": "smallint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "counter_nomor_pk": {
+          "name": "counter_nomor_pk",
+          "columns": [
+            "jenis",
+            "tanggal"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "kegiatan": {
+      "name": "kegiatan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "judul": {
+          "name": "judul",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "jenis": {
+          "name": "jenis",
+          "type": "enum('webinar','seminar','workshop')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mulai": {
+          "name": "mulai",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "selesai": {
+          "name": "selesai",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lokasi_atau_tautan": {
+          "name": "lokasi_atau_tautan",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deskripsi": {
+          "name": "deskripsi",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "enum('draf','terbit')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'draf'"
+        },
+        "gambar_path": {
+          "name": "gambar_path",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "kuota": {
+          "name": "kuota",
+          "type": "int unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tampil_di_beranda": {
+          "name": "tampil_di_beranda",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sertifikat_aktif": {
+          "name": "sertifikat_aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "tautan_materi": {
+          "name": "tautan_materi",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "diperbarui_pada": {
+          "name": "diperbarui_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "kegiatan_status_mulai_idx": {
+          "name": "kegiatan_status_mulai_idx",
+          "columns": [
+            "status",
+            "mulai"
+          ],
+          "isUnique": false
+        },
+        "kegiatan_jenis_mulai_idx": {
+          "name": "kegiatan_jenis_mulai_idx",
+          "columns": [
+            "jenis",
+            "mulai"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "kegiatan_id": {
+          "name": "kegiatan_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "kegiatan_slug_unik": {
+          "name": "kegiatan_slug_unik",
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "kode_masuk": {
+      "name": "kode_masuk",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "anggota_id": {
+          "name": "anggota_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash_kode": {
+          "name": "hash_kode",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash_token": {
+          "name": "hash_token",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kedaluwarsa": {
+          "name": "kedaluwarsa",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dipakai": {
+          "name": "dipakai",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "percobaan": {
+          "name": "percobaan",
+          "type": "tinyint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "kode_masuk_anggota_idx": {
+          "name": "kode_masuk_anggota_idx",
+          "columns": [
+            "anggota_id",
+            "dibuat_pada"
+          ],
+          "isUnique": false
+        },
+        "kode_masuk_kedaluwarsa_idx": {
+          "name": "kode_masuk_kedaluwarsa_idx",
+          "columns": [
+            "kedaluwarsa"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "kode_masuk_anggota_id_anggota_id_fk": {
+          "name": "kode_masuk_anggota_id_anggota_id_fk",
+          "tableFrom": "kode_masuk",
+          "tableTo": "anggota",
+          "columnsFrom": [
+            "anggota_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "kode_masuk_id": {
+          "name": "kode_masuk_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "kode_masuk_token_unik": {
+          "name": "kode_masuk_token_unik",
+          "columns": [
+            "hash_token"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "log_audit": {
+      "name": "log_audit",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "pelaku_id": {
+          "name": "pelaku_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "aksi": {
+          "name": "aksi",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "objek": {
+          "name": "objek",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "waktu": {
+          "name": "waktu",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "log_audit_waktu_idx": {
+          "name": "log_audit_waktu_idx",
+          "columns": [
+            "waktu"
+          ],
+          "isUnique": false
+        },
+        "log_audit_pelaku_idx": {
+          "name": "log_audit_pelaku_idx",
+          "columns": [
+            "pelaku_id",
+            "waktu"
+          ],
+          "isUnique": false
+        },
+        "log_audit_objek_idx": {
+          "name": "log_audit_objek_idx",
+          "columns": [
+            "objek"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "log_audit_pelaku_id_pengguna_admin_id_fk": {
+          "name": "log_audit_pelaku_id_pengguna_admin_id_fk",
+          "tableFrom": "log_audit",
+          "tableTo": "pengguna_admin",
+          "columnsFrom": [
+            "pelaku_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "log_audit_id": {
+          "name": "log_audit_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "pembayaran": {
+      "name": "pembayaran",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "anggota_id": {
+          "name": "anggota_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "jenis": {
+          "name": "jenis",
+          "type": "enum('daftar','perpanjang')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "jumlah": {
+          "name": "jumlah",
+          "type": "int unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bukti_path": {
+          "name": "bukti_path",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "enum('menunggu','diterima','ditolak')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'menunggu'"
+        },
+        "diperiksa_oleh": {
+          "name": "diperiksa_oleh",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "diperiksa_pada": {
+          "name": "diperiksa_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "catatan": {
+          "name": "catatan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pembayaran_anggota_idx": {
+          "name": "pembayaran_anggota_idx",
+          "columns": [
+            "anggota_id",
+            "dibuat_pada"
+          ],
+          "isUnique": false
+        },
+        "pembayaran_status_idx": {
+          "name": "pembayaran_status_idx",
+          "columns": [
+            "status",
+            "dibuat_pada"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "pembayaran_anggota_id_anggota_id_fk": {
+          "name": "pembayaran_anggota_id_anggota_id_fk",
+          "tableFrom": "pembayaran",
+          "tableTo": "anggota",
+          "columnsFrom": [
+            "anggota_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "pembayaran_diperiksa_oleh_pengguna_admin_id_fk": {
+          "name": "pembayaran_diperiksa_oleh_pengguna_admin_id_fk",
+          "tableFrom": "pembayaran",
+          "tableTo": "pengguna_admin",
+          "columnsFrom": [
+            "diperiksa_oleh"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pembayaran_id": {
+          "name": "pembayaran_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "pendaftar_kegiatan": {
+      "name": "pendaftar_kegiatan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "kegiatan_id": {
+          "name": "kegiatan_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "anggota_id": {
+          "name": "anggota_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hadir": {
+          "name": "hadir",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "hadir_pada": {
+          "name": "hadir_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pendaftar_kegiatan_email_unik": {
+          "name": "pendaftar_kegiatan_email_unik",
+          "columns": [
+            "kegiatan_id",
+            "email"
+          ],
+          "isUnique": true
+        },
+        "pendaftar_kegiatan_anggota_idx": {
+          "name": "pendaftar_kegiatan_anggota_idx",
+          "columns": [
+            "anggota_id"
+          ],
+          "isUnique": false
+        },
+        "pendaftar_kegiatan_hadir_idx": {
+          "name": "pendaftar_kegiatan_hadir_idx",
+          "columns": [
+            "kegiatan_id",
+            "hadir"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "pendaftar_kegiatan_kegiatan_id_kegiatan_id_fk": {
+          "name": "pendaftar_kegiatan_kegiatan_id_kegiatan_id_fk",
+          "tableFrom": "pendaftar_kegiatan",
+          "tableTo": "kegiatan",
+          "columnsFrom": [
+            "kegiatan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "pendaftar_kegiatan_anggota_id_anggota_id_fk": {
+          "name": "pendaftar_kegiatan_anggota_id_anggota_id_fk",
+          "tableFrom": "pendaftar_kegiatan",
+          "tableTo": "anggota",
+          "columnsFrom": [
+            "anggota_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pendaftar_kegiatan_id": {
+          "name": "pendaftar_kegiatan_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "pengaturan": {
+      "name": "pengaturan",
+      "columns": {
+        "kunci": {
+          "name": "kunci",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nilai": {
+          "name": "nilai",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "diperbarui_oleh": {
+          "name": "diperbarui_oleh",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "diperbarui_pada": {
+          "name": "diperbarui_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "pengaturan_diperbarui_oleh_pengguna_admin_id_fk": {
+          "name": "pengaturan_diperbarui_oleh_pengguna_admin_id_fk",
+          "tableFrom": "pengaturan",
+          "tableTo": "pengguna_admin",
+          "columnsFrom": [
+            "diperbarui_oleh"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pengaturan_kunci": {
+          "name": "pengaturan_kunci",
+          "columns": [
+            "kunci"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "pengguna_admin": {
+      "name": "pengguna_admin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash_sandi": {
+          "name": "hash_sandi",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "peran": {
+          "name": "peran",
+          "type": "enum('superadmin','admin')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'admin'"
+        },
+        "aktif": {
+          "name": "aktif",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "terakhir_masuk": {
+          "name": "terakhir_masuk",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "diperbarui_pada": {
+          "name": "diperbarui_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "pengguna_admin_id": {
+          "name": "pengguna_admin_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "pengguna_admin_email_unik": {
+          "name": "pengguna_admin_email_unik",
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "pengingat_terkirim": {
+      "name": "pengingat_terkirim",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "anggota_id": {
+          "name": "anggota_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "jenis": {
+          "name": "jenis",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "berlaku_sampai": {
+          "name": "berlaku_sampai",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dikirim_pada": {
+          "name": "dikirim_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pengingat_unik": {
+          "name": "pengingat_unik",
+          "columns": [
+            "anggota_id",
+            "jenis",
+            "berlaku_sampai"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "pengingat_terkirim_anggota_id_anggota_id_fk": {
+          "name": "pengingat_terkirim_anggota_id_anggota_id_fk",
+          "tableFrom": "pengingat_terkirim",
+          "tableTo": "anggota",
+          "columnsFrom": [
+            "anggota_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pengingat_terkirim_id": {
+          "name": "pengingat_terkirim_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "pesan_kontak": {
+      "name": "pesan_kontak",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "nama": {
+          "name": "nama",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "topik": {
+          "name": "topik",
+          "type": "enum('keanggotaan','kegiatan','kerja_sama','lainnya')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'lainnya'"
+        },
+        "pesan": {
+          "name": "pesan",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dibaca_pada": {
+          "name": "dibaca_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pesan_kontak_dibuat_idx": {
+          "name": "pesan_kontak_dibuat_idx",
+          "columns": [
+            "dibuat_pada"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "pesan_kontak_id": {
+          "name": "pesan_kontak_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "publikasi": {
+      "name": "publikasi",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "judul": {
+          "name": "judul",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "penulis": {
+          "name": "penulis",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "penerbit": {
+          "name": "penerbit",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tahun": {
+          "name": "tahun",
+          "type": "smallint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "jenis": {
+          "name": "jenis",
+          "type": "enum('prosiding','jurnal','buletin')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tautan": {
+          "name": "tautan",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "berkas_path": {
+          "name": "berkas_path",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "enum('draf','terbit')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'draf'"
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "diperbarui_pada": {
+          "name": "diperbarui_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "publikasi_status_tahun_idx": {
+          "name": "publikasi_status_tahun_idx",
+          "columns": [
+            "status",
+            "tahun"
+          ],
+          "isUnique": false
+        },
+        "publikasi_jenis_tahun_idx": {
+          "name": "publikasi_jenis_tahun_idx",
+          "columns": [
+            "jenis",
+            "tahun"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "publikasi_id": {
+          "name": "publikasi_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "reset_sandi": {
+      "name": "reset_sandi",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "pengguna_admin_id": {
+          "name": "pengguna_admin_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash_token": {
+          "name": "hash_token",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kedaluwarsa": {
+          "name": "kedaluwarsa",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dipakai": {
+          "name": "dipakai",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reset_sandi_pengguna_idx": {
+          "name": "reset_sandi_pengguna_idx",
+          "columns": [
+            "pengguna_admin_id"
+          ],
+          "isUnique": false
+        },
+        "reset_sandi_kedaluwarsa_idx": {
+          "name": "reset_sandi_kedaluwarsa_idx",
+          "columns": [
+            "kedaluwarsa"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "reset_sandi_pengguna_admin_id_pengguna_admin_id_fk": {
+          "name": "reset_sandi_pengguna_admin_id_pengguna_admin_id_fk",
+          "tableFrom": "reset_sandi",
+          "tableTo": "pengguna_admin",
+          "columnsFrom": [
+            "pengguna_admin_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "reset_sandi_id": {
+          "name": "reset_sandi_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "reset_sandi_token_unik": {
+          "name": "reset_sandi_token_unik",
+          "columns": [
+            "hash_token"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "sertifikat": {
+      "name": "sertifikat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "kode": {
+          "name": "kode",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pendaftar_kegiatan_id": {
+          "name": "pendaftar_kegiatan_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "terbit_pada": {
+          "name": "terbit_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sertifikat_pendaftar_kegiatan_id_pendaftar_kegiatan_id_fk": {
+          "name": "sertifikat_pendaftar_kegiatan_id_pendaftar_kegiatan_id_fk",
+          "tableFrom": "sertifikat",
+          "tableTo": "pendaftar_kegiatan",
+          "columnsFrom": [
+            "pendaftar_kegiatan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "sertifikat_id": {
+          "name": "sertifikat_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "sertifikat_kode_unik": {
+          "name": "sertifikat_kode_unik",
+          "columns": [
+            "kode"
+          ]
+        },
+        "sertifikat_pendaftar_unik": {
+          "name": "sertifikat_pendaftar_unik",
+          "columns": [
+            "pendaftar_kegiatan_id"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "sesi": {
+      "name": "sesi",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "jenis": {
+          "name": "jenis",
+          "type": "enum('admin','anggota')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subjek_id": {
+          "name": "subjek_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kedaluwarsa": {
+          "name": "kedaluwarsa",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dibuat_pada": {
+          "name": "dibuat_pada",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "sesi_subjek_idx": {
+          "name": "sesi_subjek_idx",
+          "columns": [
+            "jenis",
+            "subjek_id"
+          ],
+          "isUnique": false
+        },
+        "sesi_kedaluwarsa_idx": {
+          "name": "sesi_kedaluwarsa_idx",
+          "columns": [
+            "kedaluwarsa"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "sesi_id": {
+          "name": "sesi_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    }
+  },
+  "views": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "tables": {},
+    "indexes": {}
+  }
+}

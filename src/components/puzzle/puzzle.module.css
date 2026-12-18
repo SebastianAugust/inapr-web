@@ -1,0 +1,166 @@
+/*
+ * Keping puzzle (DESIGN-SPEC bagian 2).
+ *
+ * Geometri:
+ * - Tonjolan = path SVG 70x53 dari spek, digambar di bawah keping atas (mulai tepat di tepi bawahnya).
+ *   Leher x 20..50, kepala x 11..59 (lebar 48), ujung bawah y 52.
+ * - Jarak antar keping 14px, jadi kepala masuk 52 - 14 = 38px ke keping bawah.
+ * - Lubang di keping bawah = path yang sama dibesarkan 7px di semua sisi (stroke 14px, sambungan bulat)
+ *   + persegi kecil untuk leher yang melewati celah 14px. Ukuran mask 84x45 (70+14, 38+7).
+ * - Lubang dipotong dari latar DAN bayangan keping bawah di posisi halaman yang sama, jadi di dalam
+ *   lubang hanya terlihat warna latar halaman, tanpa bayangan.
+ * - Tonjolan tidak punya bayangan (bayangannya akan jatuh ke dalam lubang).
+ */
+
+.tumpukan {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Pusat tonjolan dari tepi keping (cqi = lebar tumpukan). */
+  --tonjolan-kiri: clamp(72px, 15cqi, 120px);
+  --tonjolan-kanan: clamp(72px, 24cqi, 190px);
+}
+
+.keping {
+  position: relative;
+  --keping-warna: var(--color-keping-1);
+  --keping-bayangan: rgb(74 15 32 / 0.82);
+  --keping-geser: 8px;
+  --keping-pad: clamp(20px, 5cqi, 38px);
+  --r-kecil: 12px;
+  --r-besar: 28px;
+  --r-tl: var(--r-kecil);
+  --r-tr: var(--r-kecil);
+  --r-br: var(--r-kecil);
+  --r-bl: var(--r-kecil);
+  /* Bila keping dipakai sendiri (tanpa tumpukan). */
+  --tonjolan-kiri: clamp(72px, 15cqi, 120px);
+  --tonjolan-kanan: clamp(72px, 24cqi, 190px);
+}
+
+.tumpukan > .keping {
+  --tonjolan-kiri: inherit;
+  --tonjolan-kanan: inherit;
+}
+
+@media (min-width: 64rem) {
+  .keping {
+    --r-besar: var(--radius-sudut-keping);
+  }
+}
+
+.keping[data-sudut="kiri-atas"] { --r-tl: var(--r-besar); }
+.keping[data-sudut="kanan-atas"] { --r-tr: var(--r-besar); }
+.keping[data-sudut="kanan-bawah"] { --r-br: var(--r-besar); }
+.keping[data-sudut="kiri-bawah"] { --r-bl: var(--r-besar); }
+
+.latar,
+.bayangan {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-tl) var(--r-tr) var(--r-br) var(--r-bl);
+  pointer-events: none;
+}
+
+.bayangan {
+  background: var(--keping-bayangan);
+  transform: translate(var(--keping-geser), var(--keping-geser));
+}
+
+.latar {
+  background: var(--keping-warna);
+}
+
+.isi {
+  position: relative;
+  padding: var(--keping-pad-y, var(--keping-pad)) var(--keping-pad);
+}
+
+/* Keping ringkas (ringkasan langkah yang sudah selesai di N8). */
+.keping[data-rapat] {
+  --keping-pad-y: 27px;
+}
+
+/* Lubang khusus desktop: di bawah lg keping tampil utuh (tanpa lubang dan tanpa ruang atas ekstra). */
+@media not (min-width: 64rem) {
+  .keping[data-lubang-lg] > .latar,
+  .keping[data-lubang-lg] > .bayangan {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  .keping[data-lubang-lg] > .isi {
+    padding-top: var(--keping-pad-y, var(--keping-pad)) !important;
+  }
+}
+
+/* Keping berlubang: ruang atas ekstra setinggi lubang (45px) agar isi tidak tertutup tonjolan. */
+.keping[data-lubang] > .isi {
+  padding-top: calc(var(--keping-pad-y, var(--keping-pad)) + 45px);
+}
+
+/* ---- Lubang (mask) ---- */
+.keping[data-lubang] > .latar,
+.keping[data-lubang] > .bayangan {
+  --lubang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='45' viewBox='0 0 84 45'%3E%3Cpath transform='translate(7 -14)' d='M20,0L20,12C20,18 11,21 11,30C11,43 22,52 35,52C48,52 59,43 59,30C59,21 50,18 50,12L50,0Z' fill='%23000' stroke='%23000' stroke-width='14' stroke-linejoin='round'/%3E%3Crect x='20' y='0' width='44' height='10' fill='%23000'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--lubang), linear-gradient(#000 0 0);
+  mask-image: var(--lubang), linear-gradient(#000 0 0);
+  -webkit-mask-size: 84px 45px, 100% 100%;
+  mask-size: 84px 45px, 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Posisi lubang di latar (tepat di bawah pusat tonjolan keping atas). */
+.keping[data-lubang="kiri"] > .latar {
+  -webkit-mask-position: calc(var(--tonjolan-kiri) - 42px) 0, 0 0;
+  mask-position: calc(var(--tonjolan-kiri) - 42px) 0, 0 0;
+}
+.keping[data-lubang="kanan"] > .latar {
+  -webkit-mask-position: right calc(var(--tonjolan-kanan) - 42px) top 0, 0 0;
+  mask-position: right calc(var(--tonjolan-kanan) - 42px) top 0, 0 0;
+}
+.keping[data-lubang="tengah"] > .latar {
+  -webkit-mask-position: 50% 0, 0 0;
+  mask-position: 50% 0, 0 0;
+}
+
+/* Bayangan digeser 8px ke kanan-bawah; lubangnya digeser balik 8px agar jatuh di tempat yang sama. */
+.keping[data-lubang="kiri"] > .bayangan {
+  -webkit-mask-position: calc(var(--tonjolan-kiri) - 42px - var(--keping-geser)) calc(0px - var(--keping-geser)), 0 0;
+  mask-position: calc(var(--tonjolan-kiri) - 42px - var(--keping-geser)) calc(0px - var(--keping-geser)), 0 0;
+}
+.keping[data-lubang="kanan"] > .bayangan {
+  -webkit-mask-position: right calc(var(--tonjolan-kanan) - 42px + var(--keping-geser)) top calc(0px - var(--keping-geser)), 0 0;
+  mask-position: right calc(var(--tonjolan-kanan) - 42px + var(--keping-geser)) top calc(0px - var(--keping-geser)), 0 0;
+}
+.keping[data-lubang="tengah"] > .bayangan {
+  -webkit-mask-position: calc(50% - var(--keping-geser)) calc(0px - var(--keping-geser)), 0 0;
+  mask-position: calc(50% - var(--keping-geser)) calc(0px - var(--keping-geser)), 0 0;
+}
+
+/* ---- Tonjolan ---- */
+.tonjolan {
+  position: absolute;
+  top: calc(100% - 1px); /* tumpang 1px agar tidak ada garis rambut di sambungan */
+  z-index: 2;
+  width: 70px;
+  height: 54px;
+  fill: var(--keping-warna);
+  pointer-events: none;
+}
+.keping[data-tonjolan="kiri"] > .tonjolan { left: calc(var(--tonjolan-kiri) - 35px); }
+.keping[data-tonjolan="kanan"] > .tonjolan { right: calc(var(--tonjolan-kanan) - 35px); }
+.keping[data-tonjolan="tengah"] > .tonjolan { left: calc(50% - 35px); }
+
+/* Mode kontras tinggi: tampilkan batas keping. */
+@media (forced-colors: active) {
+  .latar {
+    border: 1px solid CanvasText;
+  }
+}

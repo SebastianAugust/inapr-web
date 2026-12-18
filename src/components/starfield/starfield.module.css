@@ -1,0 +1,32 @@
+.medan {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lapisan {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+}
+
+/* Lapisan kedua melayang pelan ke atas. Satu ubin penuh per siklus, jadi tidak ada lompatan. */
+.melayang {
+  animation: melayang 240s linear infinite;
+}
+
+@keyframes melayang {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 calc(-1 * var(--sisi));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .melayang {
+    animation: none;
+  }
+}

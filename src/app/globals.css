@@ -1,0 +1,203 @@
+@import "tailwindcss";
+
+/*
+ * Token desain INAPR. Sumber: docs/DESIGN-SPEC.md bagian 1 (warna, font) dan sampel board
+ * (N8, G10, B1) untuk nada keping, bayangan, radius, dan skala. Semua token juga tersedia
+ * sebagai CSS variable biasa (mis. var(--color-crimson)) dan kelas Tailwind (bg-crimson).
+ */
+@theme static {
+  /* Warna dari spek */
+  --color-crimson: #7e2236;
+  --color-crimson-tua: #4a0f20;
+  --color-rose: #ffd1dc;
+  --color-rose-muda: #ffe9ee;
+  --color-rose-pucat: #fadce3;
+  --color-tinta: #2a1420;
+  --color-tinta-lembut: #5b2a37;
+  --color-teks-sekunder: #6b3a47;
+  --color-kertas: #f8f4ee;
+  --color-putih-dingin: #f9f7fa;
+  --color-putih: #ffffff;
+  --color-placeholder: #76505c;
+  --color-peringatan-latar: #fbefd5;
+  --color-peringatan: #e0a93b;
+  --color-peringatan-teks: #7a5200;
+  --color-bahaya: #b3261e;
+  --color-bahaya-tua: #8a1c16;
+  --color-sukses: #3e9b73;
+  --color-sukses-tua: #1f5b43;
+
+  /* Turunan (disampel dari board, lihat docs/log/KEPUTUSAN.md) */
+  --color-keping-1: #ffe9ee; /* = rose-muda */
+  --color-keping-2: #fadce3; /* = rose-pucat */
+  --color-keping-3: #f4cfd7;
+  --color-keping-4: #ecc1cb;
+  --color-bahaya-latar: #fbe3e1;
+  --color-sukses-latar: #dcf1e7;
+  --color-admin-latar: #f8eeed;
+  --color-teks-terang: #ffe9ee; /* teks di latar gelap */
+  --color-teks-terang-lembut: #f2c3ce;
+
+  /* Font (diisi next/font di src/app/layout.tsx) */
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
+
+  /* Skala huruf */
+  --text-mikro: 0.75rem; /* 12 */
+  --text-mikro--line-height: 1.4;
+  --text-label: 0.8125rem; /* 13 */
+  --text-label--line-height: 1.4;
+  --text-isi: 1.0625rem; /* 17 */
+  --text-isi--line-height: 1.6;
+  --text-judul-kecil: 1.25rem; /* 20 */
+  --text-judul-kecil--line-height: 1.3;
+  --text-judul: 2.25rem; /* 36 */
+  --text-judul--line-height: 1.15;
+  --text-tampilan: 4rem; /* 64 */
+  --text-tampilan--line-height: 1.05;
+  --text-raksasa: 9.5rem; /* 152, angka 404 */
+  --text-raksasa--line-height: 0.9;
+
+  /* Radius */
+  --radius-kecil: 4px;
+  --radius-sedang: 12px;
+  --radius-besar: 20px;
+  --radius-sudut-keping: 40px;
+
+  /* Bayangan keras (offset tanpa blur), khas keping dan kartu */
+  --shadow-keping: 8px 8px 0 0 rgb(74 15 32 / 0.82);
+  --shadow-kartu: 0 6px 0 0 rgb(42 20 32 / 0.08);
+  --shadow-kartu-gelap: 8px 8px 0 0 rgb(42 20 32 / 0.18);
+}
+
+/* Skala spasi semantik (di luar --spacing Tailwind yang berbasis 4px) */
+:root {
+  --ruang-1: 4px;
+  --ruang-2: 8px;
+  --ruang-3: 12px;
+  --ruang-4: 16px;
+  --ruang-5: 24px;
+  --ruang-6: 32px;
+  --ruang-7: 48px;
+  --ruang-8: 64px;
+  --ruang-9: 96px;
+  --ruang-10: 128px;
+
+  --tepi-halaman: 16px;
+  --lebar-konten: 1344px;
+  --tinggi-navigasi: 64px;
+
+  /* Latar gelap halaman publik (G10, N8, K1): crimson tua di atas, lebih terang di tengah. */
+  --latar-publik: linear-gradient(
+    180deg,
+    #531324 0%,
+    #6a1b2e 20%,
+    #923a4f 62%,
+    #832639 100%
+  );
+  /*
+   * Beranda (P3) lebih panjang: gradien berulang tiap 2100px (gelap, terang, gelap), dengan titik terang yang
+   * sama dengan --latar-publik supaya kontras teks tetap AA.
+   */
+  --latar-beranda: repeating-linear-gradient(180deg, #531324 0px, #923a4f 1150px, #4d1020 2100px);
+  --latar-admin-samping: linear-gradient(180deg, #4d1022 0%, #7e2335 100%);
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --tepi-halaman: 48px;
+    --tinggi-navigasi: 72px;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-kertas);
+    color: var(--color-tinta);
+    font-size: var(--text-isi);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Fokus keyboard: cincin ganda putih + tinta, terlihat di latar terang maupun gelap. */
+  :focus-visible {
+    outline: 3px solid var(--color-putih);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 7px var(--color-tinta);
+  }
+
+  ::placeholder {
+    color: var(--color-placeholder);
+    opacity: 1;
+  }
+}
+
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+/*
+ * Target sentuh minimal 44x44 tanpa mengubah tata letak desain: area klik diperluas oleh pseudo-elemen tak terlihat
+ * di tengah elemen. Untuk tautan teks dan tombol kecil yang ukurannya ditentukan board (footer, breadcrumb, tautan
+ * panah, tautan tabel). Jangan dipakai pada elemen yang sudah absolute/fixed.
+ */
+@utility sentuh {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Wadah tabel yang bisa digulir mendatar: fokus keyboard memakai cincin di dalam supaya tidak terpotong. */
+@utility gulir-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  &:focus-visible {
+    outline-offset: -3px;
+    box-shadow: none;
+  }
+}
+
+@utility wadah {
+  width: 100%;
+  max-width: calc(var(--lebar-konten) + 2 * var(--tepi-halaman));
+  margin-inline: auto;
+  padding-inline: var(--tepi-halaman);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes toast-masuk {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
