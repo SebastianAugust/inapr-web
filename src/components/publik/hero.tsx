@@ -10,7 +10,7 @@ export function masuk(tundaMs = 0): { className: string; style: CSSProperties } 
   return { className: s.masuk, style: { ["--tunda" as string]: `${tundaMs}ms` } as CSSProperties };
 }
 
-const TOMBOL = "min-h-14 items-center justify-center rounded-full px-[30px] text-[1rem] leading-tight font-semibold whitespace-nowrap transition-colors lg:rounded-[2px]";
+const TOMBOL = "min-h-14 items-center justify-center rounded-full px-[30px] text-[1rem] leading-tight font-semibold whitespace-nowrap gerak-tombol lg:rounded-[2px]";
 
 export function BagianHero({ kartu }: { kartu: ReactNode }) {
   return (

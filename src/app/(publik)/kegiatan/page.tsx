@@ -95,6 +95,7 @@ async function DaftarKegiatan({ searchParams }: { searchParams: Promise<SearchPa
             sebagai="ul"
             className="mt-4"
             posisiTonjolan="bergantian"
+            kartu
             keping={mendatang.map((k, i) => ({
               kunci: k.slug,
               warna: ((i % 4) + 1) as 1 | 2 | 3 | 4,

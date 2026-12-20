@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AngkaHitung } from "@/components/gerak";
 import { FotoPlaceholder, JudulKeping, KELAS_HALAMAN, KELAS_TAUTAN_GARIS, KepalaHalaman, TautanNilai } from "@/components/publik";
 import { PuzzlePiece, PuzzleStack } from "@/components/puzzle";
 import { TombolTautan } from "@/components/ui/tombol";
@@ -15,10 +16,13 @@ export const metadata: Metadata = {
   alternates: { canonical: "/tentang" },
 };
 
-function Angka({ nilai, label }: { nilai: string; label: string }) {
+/** `hitung`: angka menghitung naik saat masuk layar (hanya untuk jumlah, bukan tahun). */
+function Angka({ nilai, label, hitung }: { nilai: string; label: string; hitung?: boolean }) {
   return (
     <div>
-      <p className="text-[2.75rem] leading-none font-semibold tracking-[-0.03em] text-crimson">{nilai}</p>
+      <p className="text-[2.75rem] leading-none font-semibold tracking-[-0.03em] text-crimson">
+        {hitung ? <AngkaHitung nilai={nilai} /> : nilai}
+      </p>
       <p className="mt-2 text-[0.8125rem] text-teks-sekunder">{label}</p>
     </div>
   );
@@ -28,8 +32,8 @@ async function AngkaDb() {
   const s = await statistikTentang();
   return (
     <>
-      <Angka nilai={String(s.anggotaAktif)} label="Anggota terdaftar" />
-      <Angka nilai={String(s.kegiatanSelesai)} label="Kegiatan terselenggara" />
+      <Angka nilai={String(s.anggotaAktif)} label="Anggota terdaftar" hitung />
+      <Angka nilai={String(s.kegiatanSelesai)} label="Kegiatan terselenggara" hitung />
     </>
   );
 }

@@ -11,9 +11,12 @@
   background-repeat: repeat;
 }
 
-/* Lapisan kedua melayang pelan ke atas. Satu ubin penuh per siklus, jadi tidak ada lompatan. */
+/*
+ * Lapisan kedua melayang pelan ke atas. Satu ubin penuh per siklus, jadi tidak ada lompatan.
+ * Lama siklus = --durasi-melayang (globals.css; dulu 240s, kini 160s = 1,5x lebih cepat).
+ */
 .melayang {
-  animation: melayang 240s linear infinite;
+  animation: melayang var(--durasi-melayang, 160s) linear infinite;
 }
 
 @keyframes melayang {

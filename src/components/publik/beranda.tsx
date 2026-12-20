@@ -12,7 +12,7 @@ import { masuk } from "./hero";
 import { Meta, TautanPanah } from "./index";
 
 /** Tombol bersudut hampir siku khas beranda (Mulai daftar, Cari, Buka arsip, Lihat detail). */
-const TOMBOL_SIKU = "inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-7 text-[1rem] font-semibold transition-colors";
+const TOMBOL_SIKU = "inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-7 text-[1rem] font-semibold gerak-tombol";
 
 /** Baris dua kolom: label bernomor di kiri (230px pada 1440), isi di kanan. */
 export function BagianBernomor({
@@ -29,7 +29,7 @@ export function BagianBernomor({
   className?: string;
 }) {
   return (
-    <section id={id} aria-label={label} className={cn("wadah grid gap-y-5 lg:grid-cols-[230px_minmax(0,1fr)]", className)}>
+    <section id={id} aria-label={label} data-muncul="" className={cn("wadah grid gap-y-5 lg:grid-cols-[230px_minmax(0,1fr)]", className)}>
       <p className="eyebrow pt-1 text-teks-terang">
         {nomor && <span className="block">{nomor}</span>}
         {label}
@@ -63,7 +63,10 @@ export function KartuHero({ acara, mode }: { acara: KegiatanRingkas; mode: "beri
       style={animasi.style}
     >
       <div className="flex items-baseline justify-between gap-4 lg:border-b-2 lg:border-teks-terang lg:pb-2.5">
-        <p className="eyebrow">{berikutnya ? "Acara berikutnya" : "Acara terakhir"}</p>
+        <p className={cn("eyebrow", berikutnya && "flex items-center gap-2")}>
+          {berikutnya && <span className="titik-denyut" aria-hidden="true" data-denyut />}
+          {berikutnya ? "Acara berikutnya" : "Acara terakhir"}
+        </p>
         <p className="eyebrow hidden lg:block">{berikutnya ? `${t.tgl} ${t.bulanPendek}` : "Selesai"}</p>
       </div>
       <h2 className="mt-2 text-[1.5rem] leading-[1.2] font-semibold tracking-[-0.01em] lg:mt-3 lg:text-[2rem] lg:leading-[1.15]">{acara.judul}</h2>
@@ -74,7 +77,7 @@ export function KartuHero({ acara, mode }: { acara: KegiatanRingkas; mode: "beri
       </p>
       <Link
         href={berikutnya ? `/kegiatan/${acara.slug}` : "/kegiatan#sebelumnya"}
-        className="mt-5 inline-flex min-h-12 items-center justify-center rounded-full bg-tinta px-7 text-[1rem] font-semibold text-rose-muda transition-colors hover:bg-crimson-tua lg:mt-3.5 lg:rounded-[2px] lg:border-2 lg:border-teks-terang lg:bg-transparent lg:px-[28px] lg:text-teks-terang lg:hover:bg-rose/10"
+        className="mt-5 inline-flex min-h-12 items-center justify-center rounded-full bg-tinta px-7 text-[1rem] font-semibold text-rose-muda gerak-tombol hover:bg-crimson-tua lg:mt-3.5 lg:rounded-[2px] lg:border-2 lg:border-teks-terang lg:bg-transparent lg:px-[28px] lg:text-teks-terang lg:hover:bg-rose/10"
       >
         {berikutnya ? "Lihat detail" : "Buka arsip"}&nbsp;
         <span aria-hidden="true">+</span>
@@ -188,7 +191,7 @@ export function BagianAcara({
     </TautanPanah>
   );
   return (
-    <section aria-labelledby="judul-acara" className="wadah mt-20 lg:mt-[72px]">
+    <section aria-labelledby="judul-acara" data-muncul="" className="wadah mt-20 lg:mt-[72px]">
       <KepalaBagianLebar id="judul-acara" nomor={nomor} judul="Acara berikutnya" aksi={semua} />
       {mendatang.length > 0 ? (
         <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -247,7 +250,7 @@ export function BagianDirektori({ nomor, anggota }: { nomor: string; anggota: An
           placeholder="Nama atau institusi"
           className="h-[52px] min-w-0 flex-1 border border-r-0 border-rose/60 bg-rose/10 px-3 text-[1rem] text-teks-terang placeholder:text-teks-terang-lembut"
         />
-        <button type="submit" className="h-[52px] rounded-[2px] bg-rose px-7 text-[1rem] font-semibold text-tinta hover:bg-rose-muda">
+        <button type="submit" className="h-[52px] rounded-[2px] bg-rose px-7 text-[1rem] font-semibold text-tinta gerak-tombol hover:bg-rose-muda">
           Cari
         </button>
       </form>
@@ -300,7 +303,7 @@ function TabelAnggota({ anggota, className }: { anggota: AnggotaPublik[]; classN
 
 export function BagianKeanggotaan({ nomor, biaya, batasUnggahByte }: { nomor: string; biaya: number; batasUnggahByte: number }) {
   return (
-    <section aria-labelledby="judul-keanggotaan" className="wadah mt-20 lg:mt-[110px]">
+    <section aria-labelledby="judul-keanggotaan" data-muncul="" className="wadah mt-20 lg:mt-[110px]">
       <div className="grid gap-10 bg-rose px-6 py-10 text-tinta sm:px-10 lg:grid-cols-2 lg:gap-16 lg:px-14 lg:py-[60px]">
         <div>
           <p className="eyebrow text-teks-sekunder">{nomor} · Keanggotaan</p>
@@ -347,6 +350,7 @@ export function BagianBeritaPublikasi({
   return (
     <section
       aria-label="Berita dan publikasi"
+      data-muncul=""
       className="wadah mt-20 grid gap-y-8 lg:mt-[104px] lg:grid-cols-[230px_minmax(0,1fr)_424px] lg:gap-x-11"
     >
       <p className="eyebrow pt-1 text-teks-terang">

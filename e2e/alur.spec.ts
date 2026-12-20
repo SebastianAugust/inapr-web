@@ -31,8 +31,9 @@ test("alur utama: daftar, disetujui, masuk, kartu, webinar, hadir, sertifikat, v
   try {
     await test.step("daftar anggota 4 langkah sampai terkirim", async () => {
       await tamu.goto("/daftar");
-      // Formulir memulihkan draf dari sessionStorage setelah hidrasi; tunggu sampai siap (opacity-0 dilepas).
-      await expect(tamu.locator("ol[aria-label='Langkah pendaftaran']")).not.toHaveClass(/opacity-0/);
+      // Formulir terlihat sejak awal; draf dipulihkan dari sessionStorage setelah hidrasi. Tunggu penanda "dimuat"
+      // supaya isian tidak tertimpa pemulihan draf.
+      await expect(tamu.locator("ol[aria-label='Langkah pendaftaran']")).toHaveAttribute("data-dimuat", "ya");
       await tamu.getByLabel("Email").fill(EMAIL);
       await tamu.getByLabel("Nama lengkap").fill(NAMA);
       await tamu.getByLabel("Asal institusi").fill("Universitas Uji E2E");

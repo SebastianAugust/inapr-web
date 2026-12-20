@@ -211,6 +211,8 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
   const idDasar = useId();
   const [draf, setDraf] = useState<Draf>(DRAF_KOSONG);
   const [dimuat, setDimuat] = useState(false);
+  /** True bila draf yang dipulihkan memindahkan pengguna dari langkah 1 (memicu pemudaran halus, bukan penyembunyian). */
+  const [dipulihkan, setDipulihkan] = useState(false);
   const [foto, setFoto] = useState<File | null>(null);
   const [bukti, setBukti] = useState<File | null>(null);
   const [galat, setGalat] = useState<GalatPendaftaran>({});
@@ -225,8 +227,10 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
   // Muat draf sekali setelah hidrasi (sessionStorage tidak tersedia saat render server).
   useEffect(() => {
     const d = uraiDraf(sessionStorage.getItem(KUNCI_DRAF));
+    const langkahPulih = langkahBolehDibuka(d, { foto: false, bukti: false });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sinkronisasi satu kali dari sessionStorage
-    setDraf({ ...d, langkah: langkahBolehDibuka(d, { foto: false, bukti: false }) });
+    setDraf({ ...d, langkah: langkahPulih });
+    setDipulihkan(langkahPulih !== 1);
     setDimuat(true);
   }, []);
 
@@ -349,7 +353,7 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
 
   const isiAktif: Record<Langkah, ReactNode> = {
     1: (
-      <form onSubmit={lanjut} noValidate aria-labelledby={idJudul(1)}>
+      <form method="post" onSubmit={lanjut} noValidate aria-labelledby={idJudul(1)}>
         <KepalaLangkah nomor={1} judul="Data diri" deskripsi="Dipakai untuk kartu anggota dan surat sambutan." idJudul={idJudul(1)} />
         <div className="mt-7 grid gap-x-[26px] gap-y-6 sm:grid-cols-2">
           <Input
@@ -407,7 +411,7 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
       </form>
     ),
     2: (
-      <form onSubmit={lanjut} noValidate aria-labelledby={idJudul(2)}>
+      <form method="post" onSubmit={lanjut} noValidate aria-labelledby={idJudul(2)}>
         <KepalaLangkah nomor={2} judul="Profil" deskripsi="Foto, area riset, dan profil singkat." idJudul={idJudul(2)} />
         <div className="mt-7" data-field="foto">
           <PilihFoto
@@ -462,7 +466,7 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
       </form>
     ),
     3: (
-      <form onSubmit={lanjut} noValidate aria-labelledby={idJudul(3)}>
+      <form method="post" onSubmit={lanjut} noValidate aria-labelledby={idJudul(3)}>
         <KepalaLangkah
           nomor={3}
           judul="Pembayaran"
@@ -509,7 +513,7 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
       </form>
     ),
     4: (
-      <form onSubmit={kirim} noValidate aria-labelledby={idJudul(4)}>
+      <form method="post" onSubmit={kirim} noValidate aria-labelledby={idJudul(4)}>
         <KepalaLangkah
           nomor={4}
           judul="Tinjau dan kirim"
@@ -658,7 +662,13 @@ export function FormDaftar({ pengaturan }: { pengaturan: PengaturanFormDaftar })
           </p>
         </div>
       </div>
-      <PuzzleStack sebagai="ol" aria-label="Langkah pendaftaran" keping={keping} className={cn(!dimuat && "opacity-0")} />
+      <PuzzleStack
+        sebagai="ol"
+        aria-label="Langkah pendaftaran"
+        keping={keping}
+        data-dimuat={dimuat ? "ya" : "belum"}
+        className={cn(dipulihkan && "pulih-draf")}
+      />
     </div>
   );
 }

@@ -25,7 +25,7 @@ function describedBy(i: ReturnType<typeof ids>, galat?: string, petunjuk?: React
 const kelasLabel = "block text-[0.8125rem] leading-snug font-semibold text-crimson";
 const kelasKontrol =
   "block w-full rounded-none border-0 border-b-2 bg-transparent px-0.5 py-2.5 text-[1.125rem] leading-normal text-tinta " +
-  "transition-colors focus:border-crimson-tua disabled:cursor-not-allowed disabled:opacity-60";
+  "disabled:cursor-not-allowed disabled:opacity-60";
 
 function kelasGaris(galat?: string) {
   return galat ? "border-bahaya" : "border-crimson/80";
@@ -55,19 +55,21 @@ function Wajib({ wajib }: { wajib?: boolean }) {
 export function Input({ name, label, galat, petunjuk, className, id, ...props }: Dasar & InputHTMLAttributes<HTMLInputElement>) {
   const i = ids(name, id);
   return (
-    <div className={className}>
+    <div className={cn("kolom-isian", className)}>
       <label htmlFor={i.id} className={kelasLabel}>
         {label}
         <Wajib wajib={props.required} />
       </label>
-      <input
-        id={i.id}
-        name={name}
-        aria-invalid={galat ? true : undefined}
-        aria-describedby={describedBy(i, galat, petunjuk)}
-        className={cn(kelasKontrol, kelasGaris(galat), "mt-1")}
-        {...props}
-      />
+      <div className="garis-fokus mt-1" data-galat={galat ? "" : undefined}>
+        <input
+          id={i.id}
+          name={name}
+          aria-invalid={galat ? true : undefined}
+          aria-describedby={describedBy(i, galat, petunjuk)}
+          className={cn(kelasKontrol, kelasGaris(galat))}
+          {...props}
+        />
+      </div>
       <Bawah i={i} galat={galat} petunjuk={petunjuk} />
     </div>
   );
@@ -76,20 +78,22 @@ export function Input({ name, label, galat, petunjuk, className, id, ...props }:
 export function Textarea({ name, label, galat, petunjuk, className, id, rows = 4, ...props }: Dasar & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const i = ids(name, id);
   return (
-    <div className={className}>
+    <div className={cn("kolom-isian", className)}>
       <label htmlFor={i.id} className={kelasLabel}>
         {label}
         <Wajib wajib={props.required} />
       </label>
-      <textarea
-        id={i.id}
-        name={name}
-        rows={rows}
-        aria-invalid={galat ? true : undefined}
-        aria-describedby={describedBy(i, galat, petunjuk)}
-        className={cn(kelasKontrol, kelasGaris(galat), "mt-1 resize-y")}
-        {...props}
-      />
+      <div className="garis-fokus mt-1" data-galat={galat ? "" : undefined}>
+        <textarea
+          id={i.id}
+          name={name}
+          rows={rows}
+          aria-invalid={galat ? true : undefined}
+          aria-describedby={describedBy(i, galat, petunjuk)}
+          className={cn(kelasKontrol, kelasGaris(galat), "resize-y")}
+          {...props}
+        />
+      </div>
       <Bawah i={i} galat={galat} petunjuk={petunjuk} />
     </div>
   );
@@ -110,12 +114,12 @@ export function Select({
 }: Dasar & SelectHTMLAttributes<HTMLSelectElement> & { opsi: Opsi[]; placeholder?: string }) {
   const i = ids(name, id);
   return (
-    <div className={className}>
+    <div className={cn("kolom-isian", className)}>
       <label htmlFor={i.id} className={kelasLabel}>
         {label}
         <Wajib wajib={props.required} />
       </label>
-      <div className="relative mt-1">
+      <div className="garis-fokus mt-1" data-galat={galat ? "" : undefined}>
         <select
           id={i.id}
           name={name}

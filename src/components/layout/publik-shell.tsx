@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { MunculSaatGulir } from "@/components/gerak";
 import { Starfield } from "@/components/starfield";
 import { cn } from "@/lib/cn";
 import { CTA_DAFTAR, DESKRIPSI_ORGANISASI, FOOTER_KOLOM, HAK_CIPTA, KONTAK, NAV_PUBLIK } from "@/lib/navigasi";
@@ -15,7 +16,7 @@ function NavAtas() {
           <ul className="flex items-center gap-7">
             {NAV_PUBLIK.map((t) => (
               <li key={t.href}>
-                <Link href={t.href} className="text-[0.9375rem] font-semibold hover:text-crimson">
+                <Link href={t.href} className="garis-nav text-[0.9375rem] font-semibold transition-colors hover:text-crimson">
                   {t.label}
                 </Link>
               </li>
@@ -25,7 +26,7 @@ function NavAtas() {
         <div className="flex justify-end">
           <Link
             href={CTA_DAFTAR.href}
-            className="hidden h-11 items-center rounded-[2px] bg-rose px-[22px] text-[0.9375rem] font-semibold text-tinta transition-colors hover:bg-rose-pucat lg:inline-flex"
+            className="hidden h-11 items-center rounded-[2px] bg-rose px-[22px] text-[0.9375rem] font-semibold text-tinta gerak-tombol hover:bg-rose-pucat lg:inline-flex"
           >
             {CTA_DAFTAR.label}
           </Link>
@@ -89,6 +90,10 @@ export function PublikShell({ children, className }: { children: ReactNode; clas
         Lewati ke konten
       </a>
       <NavAtas />
+      {/* usePathname di rute dinamis wajib di dalam Suspense (Next 16, blocking-prerender-client-hook). */}
+      <Suspense fallback={null}>
+        <MunculSaatGulir />
+      </Suspense>
       <div className="relative isolate flex flex-1 flex-col bg-[image:var(--latar-publik)] text-teks-terang">
         <Starfield className="-z-10" />
         <main id="konten" className={cn("flex-1", className)}>

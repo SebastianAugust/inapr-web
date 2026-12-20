@@ -28,6 +28,8 @@ export default defineConfig({
   projects: [
     { name: "beranda-hero", testMatch: /beranda-hero\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
     { name: "beranda-memuat", testMatch: /beranda-memuat\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
+    { name: "gerak", testMatch: /gerak\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
+    { name: "daftar-terlihat", testMatch: /daftar-terlihat\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
     { name: "alur", testMatch: /alur\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
     { name: "aksesibilitas", testMatch: /aksesibilitas\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },
     { name: "performa", testMatch: /performa\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...(channel ? { channel } : {}) } },

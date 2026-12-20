@@ -28,6 +28,8 @@ type PuzzlePieceProps = {
   lubangDariLg?: boolean;
   /** Padding atas-bawah lebih kecil (keping ringkasan). */
   rapat?: boolean;
+  /** Keping berperan sebagai kartu: terangkat dan miring tipis saat hover (puzzle.module.css). Jangan untuk keping berisi formulir. */
+  kartu?: boolean;
   sebagai?: "div" | "li" | "section" | "article";
   className?: string;
   kelasIsi?: string;
@@ -45,6 +47,7 @@ export function PuzzlePiece({
   lubang,
   lubangDariLg,
   rapat,
+  kartu,
   sebagai: Tag = "div",
   className,
   kelasIsi,
@@ -59,6 +62,8 @@ export function PuzzlePiece({
       data-lubang={lubang}
       data-lubang-lg={(lubang && lubangDariLg) || undefined}
       data-rapat={rapat || undefined}
+      data-kartu={kartu || undefined}
+      data-muncul=""
       style={{ ...style, ["--keping-warna" as string]: warnaCss(warna) }}
       {...aria}
     >
@@ -88,6 +93,8 @@ export type DataKeping = {
   /** Lihat PuzzlePiece `lubangDariLg`. */
   lubangDariLg?: boolean;
   rapat?: boolean;
+  /** Lihat PuzzlePiece `kartu`. Bila tidak diisi, ikut `kartu` pada tumpukan. */
+  kartu?: boolean;
   "aria-label"?: string;
   "aria-current"?: "step";
 };
@@ -100,9 +107,13 @@ type PuzzleStackProps = {
   posisiTonjolan?: PosisiTonjolan | "bergantian";
   /** Sudut besar bawaan bila keping tidak menentukan sendiri. "berputar" = kiri-atas, kanan-atas, kanan-bawah, kiri-bawah. */
   sudutBawaan?: SudutBesar | "berputar";
+  /** Semua keping di tumpukan berperan sebagai kartu (hover terangkat). */
+  kartu?: boolean;
   sebagai?: "div" | "ol" | "ul";
   className?: string;
   "aria-label"?: string;
+  /** Penanda status bagi tes dan gaya (mis. "dimuat" setelah hidrasi). */
+  "data-dimuat"?: string;
 };
 
 const SUDUT_PUTAR: SudutBesar[] = ["kiri-atas", "kanan-atas", "kanan-bawah", "kiri-bawah"];
@@ -113,6 +124,7 @@ export function PuzzleStack({
   tonjolanDi = "semua",
   posisiTonjolan = "bergantian",
   sudutBawaan = "berputar",
+  kartu,
   sebagai: Tag = "div",
   className,
   ...aria
@@ -140,6 +152,7 @@ export function PuzzleStack({
           className={k.kelas}
           kelasIsi={k.kelasIsi}
           rapat={k.rapat}
+          kartu={k.kartu ?? kartu}
           aria-label={k["aria-label"]}
           aria-current={k["aria-current"]}
         >

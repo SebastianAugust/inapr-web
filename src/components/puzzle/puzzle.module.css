@@ -158,6 +158,28 @@
 .keping[data-tonjolan="kanan"] > .tonjolan { right: calc(var(--tonjolan-kanan) - 35px); }
 .keping[data-tonjolan="tengah"] > .tonjolan { left: calc(50% - 35px); }
 
+/*
+ * Keping kartu (data-kartu, mis. daftar acara dan berita): saat hover terangkat 4px dan miring tipis. Keping lain di
+ * tumpukan tidak ikut bergeser karena transform tidak memengaruhi tata letak. Hanya transform; dimatikan oleh
+ * prefers-reduced-motion dan tidak berlaku di layar sentuh (tanpa hover).
+ */
+.keping[data-kartu] {
+  transition: transform var(--gerak-sedang) var(--ease-halus);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .keping[data-kartu]:hover {
+    transform: translateY(-4px) rotate(-0.4deg);
+    z-index: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keping[data-kartu] {
+    transition: none;
+  }
+}
+
 /* Mode kontras tinggi: tampilkan batas keping. */
 @media (forced-colors: active) {
   .latar {

@@ -1,0 +1,73 @@
+/*
+ * Gerak mikro peta hero. Keadaan dasar: semua pulau terlihat penuh (tanpa opacity: 0 di gaya dasar).
+ * Hover atau fokus keyboard: pulau terangkat tipis dan lapisan `.nyala` (rose) memudar masuk. Hanya transform dan opacity.
+ * prefers-reduced-motion: tanpa gerak, tetapi lapisan rose tetap muncul seketika sebagai petunjuk fokus.
+ */
+.pulau {
+  pointer-events: auto;
+  cursor: default;
+  outline: none;
+  transition: transform var(--gerak-sedang) var(--ease-halus);
+}
+
+.nyala {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--gerak-sedang) var(--ease-halus);
+}
+
+@media (hover: hover) {
+  .pulau:hover {
+    transform: translateY(-3px);
+  }
+  .pulau:hover .nyala {
+    opacity: 1;
+  }
+}
+
+.pulau:focus-visible {
+  transform: translateY(-3px);
+}
+
+.pulau:focus-visible .nyala {
+  opacity: 1;
+}
+
+/* Cincin fokus keyboard: garis putih di tepi pulau (cincin outline global tidak tampil rapi di elemen SVG). */
+.pulau:focus-visible .cincin {
+  opacity: 1;
+}
+
+.cincin {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.label {
+  pointer-events: none;
+  animation: label-masuk var(--gerak-cepat) var(--ease-halus) backwards;
+}
+
+/* Hanya opacity: posisi label diatur lewat atribut transform pada <g> pembungkusnya. */
+@keyframes label-masuk {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulau,
+  .nyala {
+    transition: none;
+  }
+  .pulau:hover,
+  .pulau:focus-visible {
+    transform: none;
+  }
+  .label {
+    animation: none;
+  }
+}

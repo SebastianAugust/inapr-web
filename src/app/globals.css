@@ -101,6 +101,21 @@
    */
   --latar-beranda: repeating-linear-gradient(180deg, #531324 0px, #923a4f 1150px, #4d1020 2100px);
   --latar-admin-samping: linear-gradient(180deg, #4d1022 0%, #7e2335 100%);
+
+  /*
+   * Gerak mikro (src/app/globals.css bagian "Gerak mikro"). Hanya transform dan opacity, 150 sampai 400 ms.
+   * Semua gerak baru dimatikan oleh prefers-reduced-motion.
+   */
+  --gerak-cepat: 150ms;
+  --gerak-sedang: 250ms;
+  --gerak-lambat: 400ms;
+  --ease-halus: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /*
+   * Kecepatan latar bintang (starfield): lamanya satu siklus lapisan yang melayang. Makin kecil makin cepat.
+   * Dulu 240s; dipercepat 1,5x menjadi 160s (240 / 1,5). Setel di sini.
+   */
+  --durasi-melayang: 160s;
 }
 
 @media (min-width: 64rem) {
@@ -250,5 +265,241 @@ body:has(div[hidden][id^="S:"]) [data-pemuat] {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* =====================================================================================================================
+ * Gerak mikro (situs publik)
+ * Aturan: keadaan dasar semua elemen sudah terlihat penuh (tanpa opacity: 0 atau transform tersembunyi di gaya dasar);
+ * hanya transform dan opacity yang bergerak; 150 sampai 400 ms; semuanya dimatikan oleh prefers-reduced-motion.
+ * Variabel durasi dan easing ada di :root (--gerak-cepat, --gerak-sedang, --gerak-lambat, --ease-halus).
+ * ===================================================================================================================== */
+
+/*
+ * Tombol: hover naik 2px dan bayangan keras menebal, ditekan turun sedikit. Bayangan digambar di ::before (hanya opacity
+ * yang beranimasi). Pakai pada tombol berbentuk (bukan tautan teks). Jangan digabung dengan `transition-colors`
+ * Tailwind: kedua kelas mengatur transition-property yang sama.
+ */
+@utility gerak-tombol {
+  position: relative;
+  isolation: isolate;
+  transition:
+    transform var(--gerak-sedang) var(--ease-halus),
+    background-color var(--gerak-cepat) ease,
+    border-color var(--gerak-cepat) ease,
+    color var(--gerak-cepat) ease;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: 0 4px 0 0 rgb(26 6 14 / 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--gerak-sedang) var(--ease-halus);
+  }
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled="true"]) {
+      transform: translateY(-2px);
+      &::before {
+        opacity: 1;
+      }
+    }
+  }
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(1px);
+    &::before {
+      opacity: 0.4;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: background-color var(--gerak-cepat) ease, border-color var(--gerak-cepat) ease, color var(--gerak-cepat) ease;
+    &::before {
+      display: none;
+    }
+    &:hover:not(:disabled, [aria-disabled="true"]),
+    &:active:not(:disabled, [aria-disabled="true"]) {
+      transform: none;
+    }
+  }
+}
+
+/* Tautan navbar: garis bawah memanjang dari kiri ke kanan saat hover dan fokus keyboard. */
+@utility garis-nav {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 2px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform var(--gerak-sedang) var(--ease-halus);
+  }
+  &:hover::after,
+  &:focus-visible::after {
+    transform: scaleX(1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transition: none;
+    }
+  }
+}
+
+/* Titik penanda yang berdenyut (kartu "Acara berikutnya"). Titiknya sendiri statis; hanya cincin ::after yang berdenyut. */
+@utility titik-denyut {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: currentColor;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    animation: denyut 1800ms var(--ease-halus) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      animation: none;
+      display: none;
+    }
+  }
+}
+
+@keyframes denyut {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+/*
+ * Kolom isian (Input, Textarea, Select): garis fokus gelap memanjang dari kiri, label bergeser tipis.
+ * Cincin fokus global (:focus-visible) tetap menyala, jadi fokus selalu jelas.
+ */
+@utility kolom-isian {
+  & > label {
+    transition:
+      transform var(--gerak-sedang) var(--ease-halus),
+      color var(--gerak-cepat) ease;
+  }
+  &:focus-within > label {
+    transform: translateX(3px);
+    color: var(--color-crimson-tua);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & > label {
+      transition: none;
+    }
+    &:focus-within > label {
+      transform: none;
+    }
+  }
+}
+
+@utility garis-fokus {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--color-crimson-tua);
+    pointer-events: none;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform var(--gerak-sedang) var(--ease-halus);
+  }
+  &:focus-within::after {
+    transform: scaleX(1);
+  }
+  &[data-galat]::after {
+    background: var(--color-bahaya-tua);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transition: none;
+    }
+  }
+}
+
+/*
+ * Muncul saat scroll. Server hanya menulis data-muncul (tanpa gaya apa pun, jadi tanpa JS semuanya terlihat).
+ * Setelah hidrasi, src/components/gerak/muncul-saat-gulir.tsx mengubah nilainya untuk bagian yang masih di bawah layar:
+ *   "siap"  = disembunyikan sementara (hanya bagian yang sebentar lagi masuk layar);
+ *   "masuk" = naik dan memudar masuk, sekali, lalu kembali ke keadaan dasar (fill-mode backwards, tanpa sisa gaya).
+ * Cadangan CSS: bagian "siap" otomatis tampil setelah 6 dtk walau pengamat tidak pernah memicu.
+ */
+[data-muncul="siap"] {
+  opacity: 0;
+  transform: translateY(18px);
+  animation: muncul-cadangan 10ms linear 6s forwards;
+}
+
+[data-muncul="masuk"] {
+  animation: muncul-masuk var(--gerak-lambat) var(--ease-halus) backwards;
+}
+
+@keyframes muncul-masuk {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes muncul-cadangan {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Formulir daftar: keadaan dasar (tanpa JS atau sebelum hidrasi) menampilkan langkah pertama penuh. Hanya bila draf
+ * dari sessionStorage memindahkan pengguna ke langkah lain, kelas ini ditambahkan SETELAH hidrasi untuk memudar masuk
+ * (opacity dari 0,4 ke 1; fill-mode backwards sehingga tidak ada gaya tersisa). Dimatikan oleh reduced-motion.
+ */
+.pulih-draf {
+  animation: pulih-draf var(--gerak-sedang) var(--ease-halus) backwards;
+}
+
+@keyframes pulih-draf {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .pulih-draf {
+    animation: none !important;
+  }
+  [data-muncul] {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
   }
 }

@@ -28,7 +28,7 @@ export function KartuBerita({
   className?: string;
 }) {
   return (
-    <PuzzlePiece sebagai="article" warna={warna} sudut={sudut} className={className} kelasIsi="px-6! py-6! lg:px-[24px]! lg:py-[26px]!">
+    <PuzzlePiece sebagai="article" warna={warna} sudut={sudut} kartu className={className} kelasIsi="px-6! py-6! lg:px-[24px]! lg:py-[26px]!">
       <Meta className="text-teks-sekunder">{metaBerita(b)}</Meta>
       <h3 className="mt-1.5 text-[1.375rem] leading-snug font-semibold tracking-[-0.01em] text-tinta">{b.judul}</h3>
       {ringkasan && <p className="mt-1.5 text-[1rem] text-tinta-lembut">{b.ringkasan}</p>}

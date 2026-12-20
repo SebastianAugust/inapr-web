@@ -33,7 +33,9 @@ const UKURAN: Record<UkuranTombol, string> = {
 export function kelasTombol({ varian = "utama", ukuran = "sedang", permukaan = "terang", lebarPenuh }: OpsiGaya = {}) {
   const teks = varian === "teks";
   return cn(
-    "inline-flex items-center justify-center gap-2 font-semibold leading-tight whitespace-nowrap transition-colors",
+    "inline-flex items-center justify-center gap-2 font-semibold leading-tight whitespace-nowrap",
+    // Tautan teks hanya berubah warna; tombol berbentuk naik 2px saat hover (globals.css, gerak-tombol).
+    teks ? "transition-colors" : "gerak-tombol",
     "disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:pointer-events-none aria-disabled:opacity-55",
     teks
       ? "min-h-11 rounded-[2px] underline decoration-2 underline-offset-[7px]"

@@ -56,6 +56,7 @@ B1-B11), email (M1-M3), responsif (K1, K2). Gerbang mutu: lint, typecheck, vites
 9. **Pemantauan**: belum ada pelaporan galat terpusat; galat dicatat ke log server (error boundary menampilkan kode
    digest untuk dicocokkan dengan log).
 10. **Node**: `engines` `>=22.18` (skrip pengembangan); produksi cukup Node >= 20.9, disarankan 22 LTS.
+11. **Batas waktu kueri**: mysql2 pool belum punya batas waktu kueri; kalau DB tidak menjawab, pemuat bisa tetap tampil.
 
 ## Cara memastikan kondisi
 

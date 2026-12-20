@@ -1,6 +1,9 @@
 import { useId } from "react";
 import { cn } from "@/lib/cn";
 import { KISI, PETA_LEBAR, PETA_TINGGI, PULAU, type PulauId } from "./data";
+import { KerangkaPetaHero, type TitikLabel } from "./kerangka-hero";
+import gerak from "./peta.module.css";
+import { pusatPulau } from "./pusat";
 
 export type { PulauId };
 export const DAFTAR_PULAU = PULAU.map((p) => ({ id: p.id, nama: p.nama }));
@@ -89,19 +92,21 @@ export function PetaPuzzle({ sorotan = "semua", label = "Peta Indonesia", classN
   );
 }
 
+/** Titik label tiap pulau (dihitung sekali dari data peta). */
+const TITIK_LABEL: TitikLabel[] = PULAU.map((p) => ({ id: p.id, nama: p.nama, ...pusatPulau(p.d) }));
+
 /**
  * Peta hero beranda (P3): keping rose bergradasi (terang di barat laut, lebih pekat ke tenggara), garis jigsaw
- * tipis di atas daratan, dan bayangan jatuh ke kanan bawah. Dekoratif, jadi disembunyikan dari pembaca layar.
- * Tidak bergantung pada animasi atau JavaScript untuk terlihat.
+ * tipis di atas daratan, dan bayangan jatuh ke kanan bawah. Tanpa animasi atau JavaScript peta tetap terlihat penuh.
+ * Gerak mikro: tiap pulau bisa difokus dengan keyboard; saat hover atau fokus pulau terangkat tipis, menyala rose,
+ * dan labelnya tampil (peta.module.css, kerangka-hero.tsx). Data peta hanya sampai tingkat pulau besar.
  */
 export function PetaHero({ className }: { className?: string }) {
   const id = useId().replace(/:/g, "");
   return (
-    <svg
+    <KerangkaPetaHero
+      titik={TITIK_LABEL}
       viewBox={`-4 -4 ${PETA_LEBAR + 24} ${PETA_TINGGI + 28}`}
-      aria-hidden="true"
-      focusable="false"
-      data-peta="hero"
       className={cn("block h-auto w-full overflow-visible", className)}
     >
       <defs>
@@ -124,11 +129,13 @@ export function PetaHero({ className }: { className?: string }) {
           <path key={p.id} d={p.d} />
         ))}
       </g>
-      <g fill={`url(#${id}-warna)`}>
-        {PULAU.map((p) => (
-          <path key={p.id} d={p.d} data-pulau={p.id} />
-        ))}
-      </g>
+      {PULAU.map((p) => (
+        <g key={p.id} className={gerak.pulau} data-pulau-id={p.id} role="img" aria-label={p.nama} tabIndex={0}>
+          <path d={p.d} data-pulau={p.id} fill={`url(#${id}-warna)`} />
+          <path d={p.d} className={gerak.nyala} fill="#ffd1dc" stroke="#ffe9ee" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <path d={p.d} className={gerak.cincin} fill="transparent" stroke="#ffffff" strokeWidth={3} vectorEffect="non-scaling-stroke" />
+        </g>
+      ))}
       <path
         d={KISI}
         clipPath={`url(#${id}-darat)`}
@@ -136,7 +143,8 @@ export function PetaHero({ className }: { className?: string }) {
         stroke="rgb(126 34 54 / 0.3)"
         strokeWidth={0.9}
         vectorEffect="non-scaling-stroke"
+        pointerEvents="none"
       />
-    </svg>
+    </KerangkaPetaHero>
   );
 }

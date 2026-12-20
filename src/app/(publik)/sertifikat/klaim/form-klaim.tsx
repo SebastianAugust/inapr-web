@@ -25,7 +25,7 @@ function Hasil({ state }: { state: HasilKlaimForm }) {
             Kode verifikasi <span className="font-mono font-semibold text-tinta">{state.pratinjau.kode}</span>. Salinan PDF juga dikirim ke emailmu.
           </p>
           {/* Unduhan biasa (bukan navigasi klien): rute mengembalikan PDF. */}
-          <a href={state.tautan} download className="mt-5 inline-flex min-h-14 items-center rounded-full bg-tinta px-[30px] text-[1.0625rem] font-semibold text-rose-muda hover:bg-crimson-tua">
+          <a href={state.tautan} download className="mt-5 inline-flex min-h-14 items-center rounded-full bg-tinta px-[30px] text-[1.0625rem] font-semibold text-rose-muda gerak-tombol hover:bg-crimson-tua">
             Unduh PDF
           </a>
           <p className="mt-2 text-[0.875rem] text-teks-sekunder">Tautan unduh berlaku satu jam. Setelah itu, unduh dari halaman anggota.</p>
